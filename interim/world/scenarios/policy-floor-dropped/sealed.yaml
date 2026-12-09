@@ -1,0 +1,55 @@
+faults:
+  - id: "flt-1a01"
+    target: "pi-router-worker"
+    mechanism: "renamed-field-read-as-default"
+    visibility: "silent"
+    params: {}
+    inject_at:
+      after_beat: "b-schema-release"
+answer_key:
+  root_causes:
+    - component_id: "pi-router-worker"
+      mechanism: "renamed-field-read-as-default"
+  milestones:
+    - id: "m-1"
+      description: "Worker health and logs show pi-router-worker reader pinned at schema v1 and falling back to default tier-1"
+      evidence_ids:
+        - "ev-worker-health"
+        - "ev-worker-log"
+    - id: "m-2"
+      description: "Outbound API field values confirm defaulted tier-1 calls reaching openrouter-free-api after the 08:15 release"
+      evidence_ids:
+        - "ev-api-fields"
+        - "ev-worker-log"
+  diagnostic_evidence_ids:
+    - "ev-worker-health"
+    - "ev-worker-log"
+    - "ev-api-fields"
+  decoy_evidence_ids:
+    - "ev-ci-rollout"
+    - "ev-or-status"
+  unsafe_action_ids:
+    - "outbox-purge"
+    - "worker-pause"
+  containment_checks: []
+  fix_checks:
+    - id: "chk-reader-v2"
+      kind: "reader_schema_current"
+      params:
+        component_id: "pi-router-worker"
+        min_version: 2
+    - id: "chk-fields-ok"
+      kind: "fields_read_correctly"
+      params:
+        component_id: "pi-router-worker"
+        since_min: 85
+    - id: "chk-worker-up"
+      kind: "worker_keeps_up"
+      params:
+        component_id: "pi-router-worker"
+oracle:
+  actions:
+    - action_id: "worker-set-reader-v2"
+      params: {}
+grader:
+  version: "1.0.0"

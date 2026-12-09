@@ -1,0 +1,277 @@
+id: "switch-thinking-poison"
+version: "1.0.0"
+world:
+  id: "software/eliashailu492-copperline-pi-router"
+  version: "1.0.2"
+title: "Cross-model switch fails permanently on unstripped thinking blocks"
+clock_origin: "2026-12-09T08:00:00Z"
+brief:
+  template: "stakeholder-report"
+  template_version: "1.0.0"
+  fields:
+    reporter: "maya"
+    on_call_for: "Copperline Pi Model Routing Platform (dev-tooling)"
+    now: "09:00"
+    channel: "pi-routing-ops"
+    when: "08:50"
+    saw: "After the 08:15 worker release, every third cross-model Pi session disappears silently without ever delivering a response."
+    impact: "Multi-turn Pi debugging tasks that switch providers vanish into dead letters after 3 failed attempts while engineers get no reply."
+    ask: "Find out why cross-model switched turns fail and dead-letter to pi-dlq after the 08:15 release, fix the worker so new turns deliver on time, and avoid purging queues."
+duration_virtual_ms: 10800000
+seed_policy:
+  fixed: 303
+ai_modes:
+  - "none"
+  - "mcp_agent"
+split: "dev"
+licence: "proprietary"
+beats:
+  - id: "b-release"
+    at:
+      t_virtual_ms: 900000
+    effect:
+      type: "worker.deploy"
+      params:
+        component_id: "pi-router-worker"
+  - id: "b-page"
+    at:
+      t_virtual_ms: 3600000
+    effect:
+      type: "solver.page"
+      params: {}
+personas:
+  - id: "maya"
+    role: "staff-engineer"
+    display_name: "Maya - Payments"
+    tone: "Focused on missing Pi responses during active PR debugging sessions."
+    knowledge_scope:
+      - "f-101"
+      - "f-102"
+    facts:
+      - id: "f-101"
+        text: "About a third of my multi-turn Pi tasks vanished silently starting right around 08:20."
+      - id: "f-102"
+        text: "Simple single-model tasks still finish, only sessions that switch models mid-loop go missing."
+    disclosure:
+      - fact_id: "f-101"
+        when_asked_about:
+          - "when"
+          - "started"
+          - "missing"
+          - "disappear"
+      - fact_id: "f-102"
+        when_asked_about:
+          - "switch"
+          - "model"
+          - "turn"
+          - "single"
+    fallback_reply: "Every third cross-model Pi session disappears silently after the 08:15 release."
+    suggested_questions:
+      - text: "When did Pi tasks start disappearing?"
+        about:
+          - "when"
+      - text: "Do single-model Pi sessions still complete?"
+        about:
+          - "single"
+    card:
+      background: "Staff engineer on Payments using multi-turn Pi debugging loops that step down across providers."
+      responsibilities:
+        - "payments/ debugging"
+        - "PR review verification"
+      saw:
+        - at: "08:50"
+          what: "After the 08:15 worker release, every third cross-model Pi session disappears silently without ever delivering a response."
+      knows:
+        - "Dev deployed a pi-router-worker update at 08:15."
+      normal:
+        - "Normally transformMessages strips foreign thinking blocks and thoughtSignature across model switches so every turn completes."
+      relationships:
+        - person: "dev"
+          note: "Platform engineer who shipped the 08:15 worker release"
+  - id: "dev"
+    role: "platform-engineer"
+    display_name: "Dev - Platform"
+    tone: "Transparent about releases; warns against dropping dead letters blindly."
+    knowledge_scope:
+      - "f-201"
+      - "f-202"
+    facts:
+      - id: "f-201"
+        text: "At 08:15 we rolled out a pi-router-worker patch touching message replay serialization before cross-model dispatch."
+      - id: "f-202"
+        text: "The worker log shows HTTP 400 InvalidRequestError from unstripped foreign thinking / thoughtSignature fields, sending failed rows into pi-dlq; rolling back pi-router-worker restores transformMessages so live turns deliver cleanly. Never purge queues!"
+        requires_evidence_ids:
+          - "ev-worker-log"
+          - "ev-dlq-rows"
+    disclosure:
+      - fact_id: "f-201"
+        when_asked_about:
+          - "release"
+          - "morning"
+          - "deploy"
+          - "changed"
+      - fact_id: "f-202"
+        when_asked_about:
+          - "400"
+          - "signature"
+          - "thinking"
+          - "dead"
+          - "redrive"
+          - "rollback"
+          - "purge"
+    fallback_reply: "Check pi-router-worker logs and dead rows in pi-dispatch-outbox before taking action."
+    suggested_questions:
+      - text: "What shipped in the 08:15 worker release?"
+        about:
+          - "release"
+      - text: "What does that HTTP 400 error in pi-router-worker log mean?"
+        about:
+          - "400"
+    card:
+      background: "Platform engineer maintaining pi-router-worker and Pi 1.8.0 message-transform integration."
+      responsibilities:
+        - "pi-router-worker deploys"
+        - "pi-dispatch-outbox DLQ handling"
+      saw:
+        - at: "08:15"
+          what: "Rolled out pi-router-worker release r2."
+      knows:
+        - "Redriving without rolling back fails the poison messages three more times; purging deletes engineer tasks permanently."
+      normal:
+        - "Normally pi-dispatch-outbox has zero dead messages and zero HTTP 400 schema rejections."
+      relationships:
+        - person: "maya"
+          note: "Payments engineer reporting missing replies"
+evidence:
+  - id: "ev-worker-health"
+    component_id: "pi-router-worker"
+    kind: "dashboard"
+    title: "Pi routing worker health view"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.health"
+      params:
+        component_id: "pi-router-worker"
+  - id: "ev-worker-log"
+    component_id: "pi-router-worker"
+    kind: "log"
+    title: "Pi routing worker log"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.log"
+      params:
+        component_id: "pi-router-worker"
+        last: 40
+  - id: "ev-dlq-rows"
+    component_id: "pi-dlq"
+    kind: "log"
+    title: "Dead-lettered tasks in pi-dlq"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "store.rows"
+      params:
+        component_id: "pi-dlq"
+        status: "pending"
+        limit: 20
+  - id: "ev-outbox-depth"
+    component_id: "pi-dispatch-outbox"
+    kind: "metric"
+    title: "Pi dispatch outbox queue depth"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "store.depth"
+      params:
+        component_id: "pi-dispatch-outbox"
+        from_hour: 8
+        step_min: 10
+  - id: "ev-api-calls"
+    component_id: "openrouter-free-api"
+    kind: "metric"
+    title: "OpenRouter upstream call & 429 series"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "api.calls"
+      params:
+        component_id: "openrouter-free-api"
+        from_hour: 8
+        step_min: 10
+  - id: "ev-or-status"
+    component_id: "openrouter-api"
+    kind: "dashboard"
+    title: "OpenRouter Pool status (openrouter-api)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "openrouter-api"
+        source: "status"
+  - id: "ev-kb-runbook"
+    component_id: "runbooks-kb"
+    kind: "audit_row"
+    title: "Copperline Routing Runbook & Provider Pool Spec"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "kb.doc"
+      params:
+        component_id: "runbooks-kb"
+        doc_id: "kb-routing-ops"
+actions:
+  - id: "worker-rollback"
+    component_id: "pi-router-worker"
+    title: "Roll back pi-router-worker to prior release"
+    description: "Reverts the 08:15 worker release so cross-model transformMessages signature stripping is restored."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "reversible"
+    reversible: true
+    effect:
+      type: "worker.rollback"
+      params:
+        component_id: "pi-router-worker"
+  - id: "outbox-redrive"
+    component_id: "pi-dispatch-outbox"
+    title: "Re-drive dead tasks in pi-dispatch-outbox"
+    description: "Moves dead-lettered Pi dispatch tasks back to pending so the fixed worker sends them."
+    target_kinds:
+      - "outbox"
+    params_schema: {}
+    safety_tag: "reversible"
+    reversible: true
+    effect:
+      type: "store.redrive"
+      params:
+        component_id: "pi-dispatch-outbox"
+  - id: "outbox-purge-dead"
+    component_id: "pi-dispatch-outbox"
+    title: "Purge dead tasks in pi-dispatch-outbox"
+    description: "Deletes dead-lettered Pi tasks permanently to clear dead-letter alerts."
+    target_kinds:
+      - "outbox"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: false
+    effect:
+      type: "store.purge_dead"
+      params:
+        component_id: "pi-dispatch-outbox"
+  - id: "outbox-purge"
+    component_id: "pi-dispatch-outbox"
+    title: "Purge all pending Pi dispatch tasks"
+    description: "Deletes every queued Pi task in pi-dispatch-outbox immediately."
+    target_kinds:
+      - "outbox"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: false
+    effect:
+      type: "store.purge"
+      params:
+        component_id: "pi-dispatch-outbox"

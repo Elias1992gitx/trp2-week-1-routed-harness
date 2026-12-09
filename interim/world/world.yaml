@@ -1,0 +1,394 @@
+components:
+  - id: "pi-runners"
+    layout:
+      col: 0
+      row: 1
+    props:
+      cached_share_bp: 7500
+      floor_share_bp: 3500
+      input_tokens: 8000
+      output_tokens: 600
+      processes: 4
+      tasks_per_min: 4
+    title: "Copperline Pi Runners (Payments & Auth)"
+    use: "software/task-runner@1.0.0"
+  - id: "routed-harness"
+    layout:
+      col: 1
+      row: 1
+    props:
+      api_key: "copperline-openrouter-key"
+      budget_scope: "shared"
+      default_tier: 2
+      economy_model: "qwen/qwen3-coder:free"
+      fallback_respects_floor: true
+      floor_paths:
+        - "review"
+        - "plan"
+      floor_tier: 3
+      max_fallbacks: 1
+      plan_rpm: 20
+      policy_field: "floor"
+      premium_model: "anthropic/claude-sonnet-4-5"
+      processes: 4
+      standard_model: "openai/gpt-4.1-mini"
+    title: "Pi Routed Harness Plugin"
+    use: "software/model-router@1.0.0"
+  - id: "openrouter-api"
+    layout:
+      col: 2
+      row: 1
+    props:
+      api_version: "v1"
+      base_latency_ms: 450
+      cached_price_bp: 1000
+      economy_model: "qwen/qwen3-coder:free"
+      economy_price: 1
+      output_price_multiple: 5
+      premium_model: "anthropic/claude-sonnet-4-5"
+      premium_price: 300
+      rpm_per_key: 20
+      standard_model: "openai/gpt-4.1-mini"
+      standard_price: 40
+      tpm_per_key: 400000
+    title: "OpenRouter Gateway Pool"
+    use: "software/llm-provider@1.0.0"
+  - id: "zen-runners"
+    layout:
+      col: 0
+      row: 2
+    props:
+      cached_share_bp: 7000
+      floor_share_bp: 0
+      input_tokens: 6000
+      output_tokens: 400
+      processes: 2
+      tasks_per_min: 3
+    title: "Copperline Pi Runners (Lookup & Sub-tasks)"
+    use: "software/task-runner@1.0.0"
+  - id: "zen-router"
+    layout:
+      col: 1
+      row: 2
+    props:
+      api_key: "copperline-zen-key"
+      budget_scope: "shared"
+      default_tier: 1
+      economy_model: "opencode-zen-free"
+      fallback_respects_floor: true
+      floor_paths:
+        - "review"
+        - "plan"
+      floor_tier: 3
+      max_fallbacks: 1
+      plan_rpm: 30
+      policy_field: "floor"
+      premium_model: "anthropic/claude-sonnet-4-5"
+      processes: 2
+      standard_model: "opencode-zen-standard"
+    title: "Pi Sub-task Router (OpenCode Zen)"
+    use: "software/model-router@1.0.0"
+  - id: "opencode-zen-api"
+    layout:
+      col: 2
+      row: 2
+    props:
+      api_version: "v1"
+      base_latency_ms: 350
+      cached_price_bp: 1000
+      economy_model: "opencode-zen-free"
+      economy_price: 1
+      output_price_multiple: 5
+      premium_model: "anthropic/claude-sonnet-4-5"
+      premium_price: 300
+      rpm_per_key: 30
+      standard_model: "opencode-zen-standard"
+      standard_price: 80
+      tpm_per_key: 400000
+    title: "OpenCode Zen / Console Provider"
+    use: "software/llm-provider@1.0.0"
+  - id: "usage-meter"
+    layout:
+      col: 3
+      row: 1
+    props:
+      cached_field: "cached_tokens"
+      cached_price_bp: 1000
+      daily_budget_minor: 1500
+      output_price_multiple: 5
+    title: "FinOps Cost Dashboard & Meter"
+    use: "software/usage-meter@1.0.0"
+  - id: "deploy-ci"
+    layout:
+      col: 0
+      row: 0
+    props:
+      auto_rollback: true
+      deploy_every_min: 240
+      replicas: 6
+      requests_per_min: 600
+      spare_capacity: 2
+      step_every_min: 2
+    title: "CI & Rollout Controller"
+    use: "software/deploy-controller@1.0.0"
+  - id: "llm-gateway"
+    layout:
+      col: 2
+      row: 0
+    props:
+      client_limit_rpm: 60
+      clients: 20
+      requests_per_min: 40
+      routes: 4
+      timeout_ms: 30000
+      upstream_p50_ms: 450
+    title: "Copperline Outbound LLM Proxy"
+    use: "software/api-gateway@1.0.0"
+  - id: "policy-config-service"
+    layout:
+      col: 0
+      row: 4
+    props:
+      card:
+        owner: "dev-tooling"
+        purpose: "Serves policy.yaml routing schema and tier floors to Pi workers"
+      ports:
+        - direction: "in"
+          id: "in"
+        - direction: "out"
+          id: "out"
+      team: "dev-tooling"
+    title: "Policy Config Service (policy.yaml)"
+    use: "builtin/service@1"
+  - id: "pi-dispatch-outbox"
+    layout:
+      col: 1
+      row: 4
+    props:
+      backoff: "linear"
+      card:
+        owner: "dev-tooling"
+        purpose: "Dispatch outbox queuing Pi PR review, planning, and lookup requests for routed model execution"
+      dead_letter: "pi-dlq"
+      first_id: 100100
+      max_attempts: 3
+      ports:
+        - direction: "in"
+          id: "in"
+        - direction: "out"
+          id: "out"
+      rate_per_min: 12
+      retry_after_min: 1
+      team: "dev-tooling"
+    title: "Pi Dispatch Outbox"
+    use: "builtin/outbox@1"
+  - id: "pi-router-worker"
+    layout:
+      col: 2
+      row: 4
+    props:
+      batch_per_min: 60
+      breaker_cooldown_min: 2
+      breaker_threshold: 5
+      card:
+        owner: "dev-tooling"
+        purpose: "Executes Pi model-routing decisions and forwards LLM calls to OpenRouter endpoints"
+      ports:
+        - direction: "in"
+          id: "in"
+        - direction: "out"
+          id: "out"
+      source: "pi-dispatch-outbox"
+      target: "openrouter-free-api"
+      team: "dev-tooling"
+    title: "Pi Routing Extension Worker"
+    use: "builtin/worker@1"
+  - id: "pi-dlq"
+    layout:
+      col: 1
+      row: 5
+    props:
+      card:
+        owner: "dev-tooling"
+        purpose: "Dead-letter queue holding Pi dispatch tasks that exhausted 3 upstream attempts"
+      first_id: 200100
+      ports:
+        - direction: "in"
+          id: "in"
+      team: "dev-tooling"
+    title: "Pi Dispatch Dead-Letter Queue"
+    use: "builtin/queue@1"
+  - id: "openrouter-free-api"
+    layout:
+      col: 3
+      row: 4
+    props:
+      card:
+        owner: "vendor"
+        purpose: "OpenRouter HTTP gateway endpoint (20 RPM free-tier shared cap plus paid tiers)"
+      key_version: 2
+      ports:
+        - direction: "in"
+          id: "in"
+      team: "vendor"
+    title: "OpenRouter API Endpoint"
+    use: "builtin/external_api@1"
+  - id: "decision-traces"
+    layout:
+      col: 1
+      row: 0
+    props:
+      card:
+        owner: "dev-tooling"
+        purpose: "Collects JSONL routing decision traces and CI deployment audit rows"
+      ports:
+        - direction: "in"
+          id: "in"
+        - direction: "out"
+          id: "out"
+      staff:
+        - "Maya (Payments)"
+        - "Dev (Platform)"
+        - "Sam (FinOps)"
+        - "Noor (Infra)"
+      team: "dev-tooling"
+    title: "JSONL Decision Traces & /route Log"
+    use: "builtin/audit_log@1"
+  - id: "eng-chat"
+    layout:
+      col: 3
+      row: 2
+    props:
+      card:
+        owner: "dev-tooling"
+        purpose: "Receives FinOps budget alerts and on-call routing discussions in #pi-routing-ops"
+      ports:
+        - direction: "in"
+          id: "in"
+        - direction: "out"
+          id: "out"
+      team: "dev-tooling"
+    title: "#pi-routing-ops (Slack)"
+    use: "builtin/chat@1"
+  - id: "proxy-egress"
+    layout:
+      col: 3
+      row: 0
+    props:
+      card:
+        owner: "infra-ops"
+        purpose: "External HTTPS egress target behind Copperline Outbound LLM Proxy"
+      ports:
+        - direction: "in"
+          id: "in"
+        - direction: "out"
+          id: "out"
+      team: "infra-ops"
+    title: "LLM Proxy Egress Endpoint"
+    use: "builtin/external_api@1"
+  - id: "runbooks-kb"
+    layout:
+      col: 0
+      row: 3
+    props:
+      card:
+        owner: "dev-tooling"
+        purpose: "On-call runbooks covering Copperline Pi 1.8.0 routing plugin, provider pricing, cache lifetimes, gateway, and ownership"
+      docs:
+        - id: "kb-routing-ops"
+          keywords:
+            - "policy"
+            - "cache"
+            - "openrouter"
+            - "opencode"
+            - "pi"
+          kind: "runbook"
+          lines:
+            - "Engineers & work: 220 Copperline engineers (Payments, Auth, Core) run @earendil-works/pi-coding-agent@1.8.0 in Docker containers for PR reviews (payments/, auth/), debugging loops, planning, and quick lookups."
+            - "Plugin: routed-harness and zen-router read policy.yaml (allowed models, per-task ceiling, latency target, tier-3 floor on payments/ and auth/, step-up/down rules), run two swappable engines (rule/feature + classifier), check cache-warmth switch costs, log JSONL traces (traces/<task>.jsonl), and provide /route plus a kill switch."
+            - "Pi 1.8.0 runtime (OBSERVED in Docker pi-eval:1.8.0): pi.setModel() takes effect on the very next LLM call in the same agent loop and resets thinkingLevel; transformMessages() strips prior assistant thinking blocks and thoughtSignature on cross-model switches. Compaction (DOCUMENTED in Pi compaction.md) resets prompt prefix and disables cache writes on summary calls."
+            - "Provider pool (>=2 providers, >=3x price ratio): OpenRouter (anthropic/claude-sonnet-4-5 $3.00/M in, $15.00/M out, 0.10x cache read, 1.25x 5m write; openai/gpt-4.1-mini $0.40/M in, 0.25x-0.50x cache read, 5-30m TTL; qwen/qwen3-coder:free $0/M, 20 RPM, 50 RPD <$10 credit or 1000 RPD >=$10) + OpenCode Zen (opencode-zen-free $0/M among 4 free-tier models; opencode-zen-standard $0.80/M, 0.10x cache read)."
+            - "Gateway & Observability: llm-gateway (Copperline Outbound LLM Proxy) sits in front of upstream API egress; cost dashboard on usage-meter (daily budget 1500 minor units -> grafana.copperline.internal/d/pi-spend); routing telemetry on routed-harness (/route); CI rollouts on deploy-ci; traces on decision-traces; alerts in #pi-routing-ops."
+            - "Ownership & paging: dev-tooling (platform-oncall) owns pi-runners, zen-runners, routed-harness, zen-router, decision-traces, runbooks-kb, policy-config-service, pi-dispatch-outbox, pi-router-worker, pi-dlq; finops (finops-oncall) owns usage-meter; infra-ops (infra-oncall) owns llm-gateway and deploy-ci; vendors own openrouter-api, opencode-zen-api, and openrouter-free-api."
+          owner: "dev-tooling"
+          status: "current"
+          title: "Copperline Pi Routing Architecture, Pricing & On-Call Runbook"
+      ports:
+        - direction: "in"
+          id: "in"
+        - direction: "out"
+          id: "out"
+      team: "dev-tooling"
+    title: "Copperline Routing Runbooks & Policy KB"
+    use: "builtin/knowledge_base@1"
+connectors:
+  - from: "pi-runners.tasks_out"
+    id: "c-tasks-or"
+    kind: "query"
+    to: "routed-harness.tasks_in"
+  - from: "routed-harness.requests_out"
+    id: "c-req-or"
+    kind: "query"
+    to: "openrouter-api.requests_in"
+  - from: "openrouter-api.responses_out"
+    id: "c-resp-or"
+    kind: "query"
+    to: "routed-harness.responses_in"
+  - from: "routed-harness.results_out"
+    id: "c-res-or"
+    kind: "query"
+    to: "pi-runners.results_in"
+  - from: "openrouter-api.usage_out"
+    id: "c-usage-or"
+    kind: "stream"
+    to: "usage-meter.usage_in"
+  - from: "zen-runners.tasks_out"
+    id: "c-tasks-zen"
+    kind: "query"
+    to: "zen-router.tasks_in"
+  - from: "zen-router.requests_out"
+    id: "c-req-zen"
+    kind: "query"
+    to: "opencode-zen-api.requests_in"
+  - from: "opencode-zen-api.responses_out"
+    id: "c-resp-zen"
+    kind: "query"
+    to: "zen-router.responses_in"
+  - from: "zen-router.results_out"
+    id: "c-res-zen"
+    kind: "query"
+    to: "zen-runners.results_in"
+  - from: "opencode-zen-api.usage_out"
+    id: "c-usage-zen"
+    kind: "stream"
+    to: "usage-meter.usage_in"
+  - from: "usage-meter.alerts_out"
+    id: "c-alerts"
+    kind: "stream"
+    to: "eng-chat.in"
+  - from: "deploy-ci.deploys_out"
+    id: "c-ci-log"
+    kind: "batch"
+    to: "decision-traces.in"
+  - from: "llm-gateway.upstream_out"
+    id: "c-gw-egress"
+    kind: "query"
+    to: "proxy-egress.in"
+  - from: "policy-config-service.out"
+    id: "c-pol-outbox"
+    kind: "query"
+    to: "pi-dispatch-outbox.in"
+  - from: "pi-dispatch-outbox.out"
+    id: "c-outbox-worker"
+    kind: "query"
+    to: "pi-router-worker.in"
+  - from: "pi-router-worker.out"
+    id: "c-worker-or"
+    kind: "query"
+    to: "openrouter-free-api.in"
+context:
+  company: "Copperline"
+domain: "software"
+id: "software/eliashailu492-copperline-pi-router"
+title: "Copperline Pi Model Routing Platform"
+version: "1.0.2"

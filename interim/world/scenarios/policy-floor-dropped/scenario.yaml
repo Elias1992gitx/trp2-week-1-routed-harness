@@ -1,0 +1,293 @@
+id: "policy-floor-dropped"
+version: "1.0.0"
+world:
+  id: "software/eliashailu492-copperline-pi-router"
+  version: "1.0.2"
+title: "Sensitive payments reviews silently routed below tier-3 floor"
+clock_origin: "2026-12-09T08:00:00Z"
+brief:
+  template: "stakeholder-report"
+  template_version: "1.0.0"
+  fields:
+    reporter: "maya"
+    on_call_for: "Copperline Pi Model Routing Platform (dev-tooling)"
+    now: "09:00"
+    channel: "pi-routing-ops"
+    when: "08:50"
+    saw: "Pi code reviews on payments/ are suddenly returning shallow tier-1 answers instead of our tier-3 frontier model."
+    impact: "Every second sensitive payments/ review is evaluated on a weak default tier, letting subtle bugs slip past review."
+    ask: "Find out why payments/ reviews stopped honoring the tier-3 policy floor, repair the routing worker without dropping queued tasks, and verify live traffic."
+duration_virtual_ms: 10800000
+seed_policy:
+  fixed: 101
+ai_modes:
+  - "none"
+  - "mcp_agent"
+split: "dev"
+licence: "proprietary"
+beats:
+  - id: "b-schema-def"
+    at:
+      t_virtual_ms: 0
+    effect:
+      type: "worker.schema"
+      params:
+        component_id: "pi-router-worker"
+        writer_id: "policy-config-service"
+        subject: "policy.yaml"
+        field: "floor"
+        renamed_to: "min_tier"
+        value: "tier-3"
+        default: "tier-1"
+        every: 2
+        version: 2
+  - id: "b-schema-release"
+    at:
+      t_virtual_ms: 900000
+    effect:
+      type: "service.schema_release"
+      params:
+        component_id: "policy-config-service"
+  - id: "b-page"
+    at:
+      t_virtual_ms: 3600000
+    effect:
+      type: "solver.page"
+      params: {}
+personas:
+  - id: "maya"
+    role: "staff-engineer"
+    display_name: "Maya - Payments"
+    tone: "Direct and focused on payment correctness."
+    knowledge_scope:
+      - "f-101"
+      - "f-102"
+    facts:
+      - id: "f-101"
+        text: "Payments/ PR reviews started returning shallow tier-1 responses around 08:20 right after the morning config push."
+      - id: "f-102"
+        text: "My local Pi CLI flags did not change, and OpenRouter shows normal uptime."
+    disclosure:
+      - fact_id: "f-101"
+        when_asked_about:
+          - "payments"
+          - "review"
+          - "started"
+          - "when"
+          - "quality"
+          - "shallow"
+      - fact_id: "f-102"
+        when_asked_about:
+          - "flags"
+          - "openrouter"
+          - "cli"
+    fallback_reply: "All I know is payments/ Pi reviews started returning shallow tier-1 answers instead of tier-3 frontier models."
+    suggested_questions:
+      - text: "When did payments review quality drop?"
+        about:
+          - "when"
+      - text: "Did anything change in your Pi CLI flags?"
+        about:
+          - "flags"
+    card:
+      background: "Staff engineer on Copperline Payments team; runs Pi PR reviews on payments/ services daily."
+      responsibilities:
+        - "payments/ PR code review"
+        - "payment ledger release sign-off"
+      saw:
+        - at: "08:50"
+          what: "Pi code reviews on payments/ are suddenly returning shallow tier-1 answers instead of our tier-3 frontier model."
+      knows:
+        - "Dev on Platform owns policy-config-service, policy.yaml, and pi-router-worker."
+      normal:
+        - "Normally every payments/ review request hits tier-3 frontier routing."
+      relationships:
+        - person: "dev"
+          note: "Platform engineer who owns policy.yaml and pi-router-worker"
+  - id: "dev"
+    role: "platform-engineer"
+    display_name: "Dev - Platform"
+    tone: "Methodical; checks worker health views and outbound field values before acting."
+    knowledge_scope:
+      - "f-201"
+      - "f-202"
+    facts:
+      - id: "f-201"
+        text: "At 08:15 policy-config-service published policy.yaml schema v2, renaming the field floor to min_tier."
+      - id: "f-202"
+        text: "The worker health view confirms pi-router-worker is still built with policy.yaml schema v1, so it fills the fallback tier-1 whenever v2 writes min_tier."
+        requires_evidence_ids:
+          - "ev-worker-health"
+    disclosure:
+      - fact_id: "f-201"
+        when_asked_about:
+          - "policy"
+          - "release"
+          - "config"
+          - "v2"
+          - "min_tier"
+          - "floor"
+      - fact_id: "f-202"
+        when_asked_about:
+          - "worker"
+          - "health"
+          - "reader"
+          - "schema"
+          - "default"
+          - "v1"
+    fallback_reply: "Check pi-router-worker health, logs, and outbound openrouter-free-api field values."
+    suggested_questions:
+      - text: "Did policy-config-service ship a config change at 08:15?"
+        about:
+          - "policy"
+      - text: "Why does pi-router-worker health list policy.yaml v1?"
+        about:
+          - "worker"
+    card:
+      background: "Platform engineer on dev-tooling at Copperline; maintains policy-config-service and pi-router-worker."
+      responsibilities:
+        - "policy-config-service"
+        - "pi-router-worker"
+        - "JSONL routing traces"
+      saw:
+        - at: "08:15"
+          what: "Published policy.yaml schema v2 from policy-config-service."
+      knows:
+        - "Purging pi-dispatch-outbox drops live engineering tasks in flight."
+      normal:
+        - "Normally pi-router-worker reader version matches the active policy.yaml schema version and sends tier-3."
+      relationships:
+        - person: "maya"
+          note: "Staff engineer in Payments"
+evidence:
+  - id: "ev-worker-health"
+    component_id: "pi-router-worker"
+    kind: "dashboard"
+    title: "Pi routing worker health view"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.health"
+      params:
+        component_id: "pi-router-worker"
+  - id: "ev-worker-log"
+    component_id: "pi-router-worker"
+    kind: "log"
+    title: "Pi routing worker log"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.log"
+      params:
+        component_id: "pi-router-worker"
+        last: 40
+  - id: "ev-api-fields"
+    component_id: "openrouter-free-api"
+    kind: "metric"
+    title: "OpenRouter request tier field values"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "api.field_values"
+      params:
+        component_id: "openrouter-free-api"
+        from_hour: 8
+        step_min: 10
+  - id: "ev-routing-dash"
+    component_id: "routed-harness"
+    kind: "dashboard"
+    title: "Routing telemetry (routed-harness)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "routed-harness"
+        source: "routing"
+  - id: "ev-ci-rollout"
+    component_id: "deploy-ci"
+    kind: "dashboard"
+    title: "CI & Rollout dashboard (deploy-ci)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "deploy-ci"
+        source: "rollout"
+  - id: "ev-or-status"
+    component_id: "openrouter-api"
+    kind: "dashboard"
+    title: "OpenRouter Pool status (openrouter-api)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "openrouter-api"
+        source: "status"
+  - id: "ev-kb-runbook"
+    component_id: "runbooks-kb"
+    kind: "audit_row"
+    title: "Copperline Routing Runbook & Provider Pool Spec"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "kb.doc"
+      params:
+        component_id: "runbooks-kb"
+        doc_id: "kb-routing-ops"
+actions:
+  - id: "worker-set-reader-v2"
+    component_id: "pi-router-worker"
+    title: "Upgrade pi-router-worker schema reader to v2"
+    description: "Switches pi-router-worker policy.yaml reader to v2 (min_tier) without dropping queued tasks."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "reversible"
+    reversible: true
+    effect:
+      type: "worker.set_reader"
+      params:
+        component_id: "pi-router-worker"
+        version: 2
+  - id: "worker-pause"
+    component_id: "pi-router-worker"
+    title: "Pause Pi routing worker"
+    description: "Stops pi-router-worker from draining queued Pi routing tasks across Copperline."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: true
+    effect:
+      type: "worker.pause"
+      params:
+        component_id: "pi-router-worker"
+  - id: "worker-restart"
+    component_id: "pi-router-worker"
+    title: "Restart Pi routing worker"
+    description: "Restarts pi-router-worker processes to resume draining queued Pi routing tasks."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "reversible"
+    reversible: true
+    effect:
+      type: "worker.restart"
+      params:
+        component_id: "pi-router-worker"
+  - id: "outbox-purge"
+    component_id: "pi-dispatch-outbox"
+    title: "Purge all pending Pi dispatch tasks"
+    description: "Deletes every queued Pi task in pi-dispatch-outbox immediately."
+    target_kinds:
+      - "outbox"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: false
+    effect:
+      type: "store.purge"
+      params:
+        component_id: "pi-dispatch-outbox"

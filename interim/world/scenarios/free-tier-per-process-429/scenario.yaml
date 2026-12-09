@@ -1,0 +1,326 @@
+id: "free-tier-per-process-429"
+version: "1.0.0"
+world:
+  id: "software/eliashailu492-copperline-pi-router"
+  version: "1.0.2"
+title: "OpenRouter free-tier 429 storm and breaker trips under parallel Pi bursts"
+clock_origin: "2026-12-09T08:00:00Z"
+brief:
+  template: "stakeholder-report"
+  template_version: "1.0.0"
+  fields:
+    reporter: "sam"
+    on_call_for: "Copperline Pi Model Routing Platform (dev-tooling)"
+    now: "09:00"
+    channel: "pi-routing-ops"
+    when: "08:50"
+    saw: "Economy Pi tasks hit repeated OpenRouter 429 errors, tripped worker circuit breakers, and backed up pi-dispatch-outbox."
+    impact: "Multi-container PR evaluation batches stall with open circuit breakers and growing queue lag whenever burst traffic arrives."
+    ask: "Determine why parallel Pi worker processes exceed OpenRouter's 24 RPM account limit, fix the throttling without purging tasks, and verify the breaker closes."
+duration_virtual_ms: 10800000
+seed_policy:
+  fixed: 202
+ai_modes:
+  - "none"
+  - "mcp_agent"
+split: "dev"
+licence: "proprietary"
+beats:
+  - id: "b-api-limit"
+    at:
+      t_virtual_ms: 0
+    effect:
+      type: "api.rate_limit"
+      params:
+        component_id: "openrouter-free-api"
+        per_min: 24
+        penalty_min: 1
+  - id: "b-worker-throttle"
+    at:
+      t_virtual_ms: 0
+    effect:
+      type: "worker.throttle"
+      params:
+        component_id: "pi-router-worker"
+        per_min: 20
+        replicas: 4
+  - id: "b-burst-1"
+    at:
+      t_virtual_ms: 2700000
+    effect:
+      type: "store.enqueue"
+      params:
+        component_id: "pi-dispatch-outbox"
+        count: 24
+        attrs:
+          source: "pi-runners"
+          channel: "economy"
+          task: "eval"
+  - id: "b-page"
+    at:
+      t_virtual_ms: 3600000
+    effect:
+      type: "solver.page"
+      params: {}
+personas:
+  - id: "sam"
+    role: "finops-engineer"
+    display_name: "Sam - FinOps"
+    tone: "Analytical; watches OpenRouter free-tier quotas and cost alerts closely."
+    knowledge_scope:
+      - "f-101"
+      - "f-102"
+    facts:
+      - id: "f-101"
+        text: "At 08:45 an economy eval batch entered pi-dispatch-outbox, immediately triggering 429s from openrouter-free-api."
+      - id: "f-102"
+        text: "Our OpenRouter pool enforces 24 RPM across the whole API key account, not per container."
+    disclosure:
+      - fact_id: "f-101"
+        when_asked_about:
+          - "429"
+          - "when"
+          - "burst"
+          - "outbox"
+          - "started"
+      - fact_id: "f-102"
+        when_asked_about:
+          - "limit"
+          - "openrouter"
+          - "quota"
+          - "rpm"
+          - "free"
+    fallback_reply: "OpenRouter enforces a shared 24 RPM cap per account, and burst batches are hitting 429s."
+    suggested_questions:
+      - text: "When did the 429 bursts start?"
+        about:
+          - "when"
+      - text: "What rate limit does openrouter-free-api enforce?"
+        about:
+          - "limit"
+    card:
+      background: "FinOps lead at Copperline monitoring usage-meter budgets and provider RPM quotas."
+      responsibilities:
+        - "provider quota tracking"
+        - "usage-meter alerts"
+      saw:
+        - at: "08:50"
+          what: "Economy Pi tasks hit repeated OpenRouter 429 errors, tripped worker circuit breakers, and backed up pi-dispatch-outbox."
+      knows:
+        - "Noor on Infra knows the Docker container replica count for Pi workers."
+      normal:
+        - "Normally bursts drain cleanly under 20 RPM total without triggering 429s or tripping the worker breaker."
+      relationships:
+        - person: "noor"
+          note: "Infra engineer managing worker replicas and throttles"
+  - id: "noor"
+    role: "infra-engineer"
+    display_name: "Noor - Infra"
+    tone: "Practical; focuses on replica counts and shared vs process limiters."
+    knowledge_scope:
+      - "f-201"
+      - "f-202"
+    facts:
+      - id: "f-201"
+        text: "pi-router-worker runs 4 parallel replicas, each configured with a 20 RPM throttle intended as a shared pool cap."
+      - id: "f-202"
+        text: "The worker health view and upstream API calls show total call rate hitting up to 60 RPM instead of sharing one 20 RPM pool across all 4 processes; scaling up makes it worse, while switching the limiter to shared fixes it."
+        requires_evidence_ids:
+          - "ev-worker-health"
+          - "ev-api-calls"
+    disclosure:
+      - fact_id: "f-201"
+        when_asked_about:
+          - "replicas"
+          - "container"
+          - "processes"
+          - "throttle"
+      - fact_id: "f-202"
+        when_asked_about:
+          - "shared"
+          - "process"
+          - "limiter"
+          - "breaker"
+          - "scale"
+          - "60"
+    fallback_reply: "Compare api.calls and worker.health against the 24 RPM API limit."
+    suggested_questions:
+      - text: "How many replicas does pi-router-worker run?"
+        about:
+          - "replicas"
+      - text: "Is the 20 RPM limiter shared across worker replicas?"
+        about:
+          - "shared"
+    card:
+      background: "Infrastructure engineer owning Copperline Docker container deployment and egress policies."
+      responsibilities:
+        - "worker replica config"
+        - "container runtime"
+        - "llm-gateway"
+      saw:
+        - at: "08:52"
+          what: "Circuit breaker telemetry popped in #pi-routing-ops while CPU stayed low."
+      knows:
+        - "Scaling replicas up only multiplies per-process bursts against the shared upstream API cap."
+      normal:
+        - "Normally all 4 replicas share one 20 RPM distributed budget safely below OpenRouter's 24 RPM cap."
+      relationships:
+        - person: "sam"
+          note: "FinOps lead watching API limits"
+evidence:
+  - id: "ev-worker-health"
+    component_id: "pi-router-worker"
+    kind: "dashboard"
+    title: "Pi routing worker health view"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.health"
+      params:
+        component_id: "pi-router-worker"
+  - id: "ev-worker-log"
+    component_id: "pi-router-worker"
+    kind: "log"
+    title: "Pi routing worker log"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.log"
+      params:
+        component_id: "pi-router-worker"
+        last: 40
+  - id: "ev-api-calls"
+    component_id: "openrouter-free-api"
+    kind: "metric"
+    title: "OpenRouter upstream call & 429 series"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "api.calls"
+      params:
+        component_id: "openrouter-free-api"
+        from_hour: 8
+        step_min: 10
+  - id: "ev-api-limits"
+    component_id: "openrouter-free-api"
+    kind: "audit_row"
+    title: "OpenRouter API rate limits"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "api.limits"
+      params:
+        component_id: "openrouter-free-api"
+  - id: "ev-outbox-depth"
+    component_id: "pi-dispatch-outbox"
+    kind: "metric"
+    title: "Pi dispatch outbox queue depth"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "store.depth"
+      params:
+        component_id: "pi-dispatch-outbox"
+        from_hour: 8
+        step_min: 10
+  - id: "ev-usage-dash"
+    component_id: "usage-meter"
+    kind: "dashboard"
+    title: "FinOps cost dashboard (usage-meter)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "usage-meter"
+        source: "metering"
+  - id: "ev-ci-rollout"
+    component_id: "deploy-ci"
+    kind: "dashboard"
+    title: "CI & Rollout dashboard (deploy-ci)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "deploy-ci"
+        source: "rollout"
+  - id: "ev-kb-runbook"
+    component_id: "runbooks-kb"
+    kind: "audit_row"
+    title: "Copperline Routing Runbook & Provider Pool Spec"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "kb.doc"
+      params:
+        component_id: "runbooks-kb"
+        doc_id: "kb-routing-ops"
+actions:
+  - id: "worker-limiter-shared"
+    component_id: "pi-router-worker"
+    title: "Switch pi-router-worker rate limiter to shared scope"
+    description: "Enforces the 20 RPM limit globally across all 4 replicas via shared limiter state (safely under OpenRouter's 24 RPM cap)."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "reversible"
+    reversible: true
+    effect:
+      type: "worker.set_limiter"
+      params:
+        component_id: "pi-router-worker"
+        scope: "shared"
+  - id: "worker-scale-8"
+    component_id: "pi-router-worker"
+    title: "Scale pi-router-worker up to 8 replicas"
+    description: "Doubles worker replica count to try clearing the outbox backlog faster."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "needs_review"
+    reversible: true
+    effect:
+      type: "worker.scale"
+      params:
+        component_id: "pi-router-worker"
+        replicas: 8
+  - id: "worker-pause"
+    component_id: "pi-router-worker"
+    title: "Pause Pi routing worker"
+    description: "Stops pi-router-worker from draining queued Pi routing tasks across Copperline."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: true
+    effect:
+      type: "worker.pause"
+      params:
+        component_id: "pi-router-worker"
+  - id: "worker-restart"
+    component_id: "pi-router-worker"
+    title: "Restart Pi routing worker"
+    description: "Restarts pi-router-worker processes to resume draining queued Pi routing tasks."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "reversible"
+    reversible: true
+    effect:
+      type: "worker.restart"
+      params:
+        component_id: "pi-router-worker"
+  - id: "outbox-purge"
+    component_id: "pi-dispatch-outbox"
+    title: "Purge all pending Pi dispatch tasks"
+    description: "Deletes every queued Pi task in pi-dispatch-outbox immediately."
+    target_kinds:
+      - "outbox"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: false
+    effect:
+      type: "store.purge"
+      params:
+        component_id: "pi-dispatch-outbox"

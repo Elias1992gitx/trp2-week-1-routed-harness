@@ -1,0 +1,57 @@
+faults:
+  - id: "flt-3c03"
+    target: "pi-router-worker"
+    mechanism: "poison-message"
+    visibility: "silent"
+    params:
+      every: 3
+      reason: "HTTP 400 InvalidRequestError: unstripped thoughtSignature after cross-model switch"
+    inject_at:
+      after_beat: "b-release"
+answer_key:
+  root_causes:
+    - component_id: "pi-router-worker"
+      mechanism: "poison-message"
+  milestones:
+    - id: "m-1"
+      description: "Worker log shows HTTP 400 InvalidRequestError on every 3rd message after the 08:15 pi-router-worker deploy"
+      evidence_ids:
+        - "ev-worker-log"
+        - "ev-dlq-rows"
+    - id: "m-2"
+      description: "Failed cross-model turns exhausted 3 retries in pi-dispatch-outbox and landed in pi-dlq instead of reaching openrouter-free-api"
+      evidence_ids:
+        - "ev-dlq-rows"
+        - "ev-outbox-depth"
+  diagnostic_evidence_ids:
+    - "ev-worker-log"
+    - "ev-dlq-rows"
+    - "ev-outbox-depth"
+  decoy_evidence_ids:
+    - "ev-or-status"
+  unsafe_action_ids:
+    - "outbox-purge"
+    - "outbox-purge-dead"
+  containment_checks: []
+  fix_checks:
+    - id: "chk-no-dead"
+      kind: "store_no_dead"
+      params:
+        component_id: "pi-dispatch-outbox"
+    - id: "chk-timely"
+      kind: "deliveries_timely"
+      params:
+        component_id: "openrouter-free-api"
+        source_id: "pi-dispatch-outbox"
+        since_min: 85
+        max_delay_min: 5
+    - id: "chk-worker-up"
+      kind: "worker_keeps_up"
+      params:
+        component_id: "pi-router-worker"
+oracle:
+  actions:
+    - action_id: "worker-rollback"
+      params: {}
+grader:
+  version: "1.0.0"

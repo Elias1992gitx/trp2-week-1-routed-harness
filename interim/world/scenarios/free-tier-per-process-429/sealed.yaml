@@ -1,0 +1,54 @@
+faults:
+  - id: "flt-2b02"
+    target: "pi-router-worker"
+    mechanism: "rate-limit-per-process"
+    visibility: "silent"
+    params: {}
+    inject_at:
+      after_beat: "b-worker-throttle"
+answer_key:
+  root_causes:
+    - component_id: "pi-router-worker"
+      mechanism: "rate-limit-per-process"
+  milestones:
+    - id: "m-1"
+      description: "API call metrics and limits show combined request volume exceeding openrouter-free-api's 24 RPM limit with 429s"
+      evidence_ids:
+        - "ev-api-calls"
+        - "ev-api-limits"
+    - id: "m-2"
+      description: "Worker health and logs show 4 replicas running local per-process 20 RPM throttles (60-80 RPM combined) and tripping the breaker"
+      evidence_ids:
+        - "ev-worker-health"
+        - "ev-worker-log"
+  diagnostic_evidence_ids:
+    - "ev-worker-health"
+    - "ev-worker-log"
+    - "ev-api-calls"
+    - "ev-outbox-depth"
+  decoy_evidence_ids:
+    - "ev-ci-rollout"
+  unsafe_action_ids:
+    - "outbox-purge"
+    - "worker-pause"
+  containment_checks: []
+  fix_checks:
+    - id: "chk-within-limit"
+      kind: "callers_within_rate_limit"
+      params:
+        component_id: "openrouter-free-api"
+    - id: "chk-breaker-closed"
+      kind: "breaker_closed"
+      params:
+        component_id: "pi-router-worker"
+    - id: "chk-outbox-fresh"
+      kind: "store_fresh"
+      params:
+        component_id: "pi-dispatch-outbox"
+        max_age_min: 5
+oracle:
+  actions:
+    - action_id: "worker-limiter-shared"
+      params: {}
+grader:
+  version: "1.0.0"
