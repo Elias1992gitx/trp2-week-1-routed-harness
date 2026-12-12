@@ -1,28 +1,85 @@
-# TRP2 Week 1: The Routed Harness — Interim Submission
+# TRP2 Week 1: The Routed Harness
 
-> **Status:** Interim Submission (Wednesday 20:00 UTC — *A World Where Routing Fails*)  
-> This README currently documents only the **Interim** deliverables. It will be updated for the **Final** submission (Saturday 20:00 UTC) with one-command Pi plugin installation, Harbor evaluation commands, pinned versions (`@earendil-works/pi-coding-agent`, Harbor, and agent adapter), and code attribution.
+A Pi plugin that routes each LLM call, and each delegated sub-task, to a model and reasoning effort. A policy file a non-engineer can read decides; a swappable decision engine only advises. The plugin prices every switch against the warm prompt cache before making it, explains itself with `/route` and an end-of-task receipt, and can be switched off with one command.
 
-## Overview
+- **Policy (plain words):** [POLICY.md](POLICY.md)
+- **Design** (engines, routing levels, switch-cost model, compaction, `setModel` test): [DESIGN.md](DESIGN.md)
+- **Results on the held-out tasks:** [RESULTS.md](RESULTS.md)
+- **Recommendation to Copperline:** [MEMO.md](MEMO.md)
+- **Claims and gaps:** [CLAIMS.md](CLAIMS.md), [KNOWN_GAPS.md](KNOWN_GAPS.md)
+- **Failures:** [PREDICTIONS.md](PREDICTIONS.md) (committed before the first held-out run) and [FAILURES.md](FAILURES.md)
 
-For the Week 1 Interim, this repository models **Copperline's Pi agent platform** in **Sim Hours** and defines failure incidents where model routing goes wrong—before the routing plugin is finalized. Each incident pairs observable production symptoms (the public half) with a mechanism-backed root cause, ordered investigation milestones, tempting unsafe moves, and an evidence-ruled-out decoy (the sealed half).
+## Pinned platform
 
-## Interim Repository Structure
+| Component     | Version                                                                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pi            | `@earendil-works/pi-coding-agent@1.8.0` (Harbor installs it in each task container with `--ak version=1.8.0`; local tests use Docker image `pi-eval:1.8.0`) |
+| Harbor        | `harbor==0.28.0` (`uv tool install "harbor==0.28.0"`)                                                                                                       |
+| Agent adapter | A and B: Harbor's built-in `pi` adapter. Best: `harbor_agent.routed_pi:RoutedPi`, a subclass of that adapter (`harbor_agent/routed_pi.py`)                  |
+| Dataset       | `swe-rebench/swe-rebench-leaderboard@2`                                                                                                                     |
+| Models        | A: Gemini 4 Hydrogen (Google AI Studio, free tier). B: Nemotron 3 Ultra `:free` (OpenRouter). Router tiers: see POLICY.md                                   |
 
-| Path | Purpose |
-| :--- | :--- |
-| `interim/world/` | Sim Hours world definition of Copperline's agent platform and incident files loaded with **Import & check** |
-| `interim/ADMISSION.md` | Sim Hours Admission result and pass date for each incident |
-| `interim/PLAYS.md` | Self-play and baseline agent play records (naming agent and model), debrief scores, and what the baseline agent did differently |
-| `interim/SOURCES.md` | Mechanism citations by alias (specifying documentation vs. observed behavior) with full references |
-| `PREDICTIONS.md` | Root-level probability (`0`–`1`) per incident that our routing plugin causes it during tuning and held-out runs, with reasoning |
+## Install the plugin into Pi (one command)
 
-## Interim Scope & Rules
+```bash
+mkdir -p ~/.pi/agent/extensions && ln -sfn "$PWD/plugin/router" ~/.pi/agent/extensions/routed-harness && echo "start Pi with: pi --model router/auto"
+```
 
-* **World coverage:** Engineers running Pi and their work; routing plugin (`policy`, decision engines, decision records, `/route` command); model providers in the pool (pricing, prompt cache lifetimes, read/write prices); any gateway; CI, cost dashboard, traces, and where each is read; component owners and on-call paging.
-* **Incidents (minimum 3 admitted):**
-  * At least one caused inside the routing plugin (policy, decision engine, switch-cost estimate, sub-task specs, or step-up/step-down rules).
-  * At least one caused by Pi or a model provider (delayed model switch, dropped thinking blocks, compaction cache reset, early cache expiry, or usage/price-sheet discrepancy).
-  * At least one resting on behavior observed directly in our own runs/testing.
-* **Prediction freeze:** `PREDICTIONS.md` is committed at the repository root by **Wednesday 20:00 UTC** and must **not be edited afterward**; it is scored on Saturday against `FAILURES.md` using a Brier score.
+Pi auto-discovers `~/.pi/agent/extensions/*/index.ts`. The plugin reads `policy/policy.json` next to it (override with `ROUTER_POLICY`). It needs `GEMINI_API_KEY` and `OPENROUTER_API_KEY` in the environment; keep them in a git-ignored `.env`, never in the repository. For a one-off run without installing: `pi -e plugin/router/index.ts --model router/auto`.
 
+## Run a configuration through Harbor (one command)
+
+```bash
+scripts/run_config.sh Best            # or A, or B; no ids = every id in HELDOUT.md
+scripts/run_config.sh A copier-org__copier-2646
+```
+
+Output goes to `jobs/<config>/`. Then `python3 -I scripts/collect_runs.py` copies run files into `runs/` and decision traces into `traces/` (adding each task's outcome), and `python3 -I scripts/results.py` writes the tables in `RESULTS.md` from those files.
+
+## Use and switch off
+
+- **In Pi:**
+  - `/route` explains the latest decisions in plain words.
+  - `/route receipt` prints the receipt so far.
+  - `/route off` pins the session to Gemini 4 Hydrogen; `/route on` turns routing back on.
+- **At startup:** `ROUTER_DISABLED=1` pins the model; `ROUTER_ENGINE=llm` swaps to the LLM engine.
+- **Traces and receipt:**
+  - `ROUTER_TRACE_DIR/decisions.jsonl`: one record per decision.
+  - `receipt.txt` and `receipt.json`: written at the end of each task.
+
+## Tests (no quota)
+
+```bash
+tests/run_mock_test.sh basic "Fix the bug and run the tests."
+```
+
+These run Pi 1.8.0 with the router against `tests/mock_openai.py`. The saved results are in `evidence/plugin-mock-tests/`:
+
+- `basic`: step up, then step down;
+- `err429`: a 429 switches provider;
+- `floor`: the payments floor holds against the engine;
+- `subtask`: a fresh-context child runs;
+- `off`: routing off.
+
+Check traces with `python3 -I scripts/check_traces.py <dir>`.
+
+## Repository map
+
+| Path                 | What                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin/router/`     | The plugin: `index.ts` (virtual model, traces, `/route`, receipt, sub-tasks), `policy.ts`, `engines.ts`, `decide.ts`, `cost.ts`, `signals.ts` |
+| `policy/policy.json` | The policy file (version 1.0.0)                                                                                                               |
+| `harbor_agent/`      | Harbor adapter for the Best configuration                                                                                                     |
+| `scripts/`           | Run, collect, results and trace-check scripts                                                                                                 |
+| `runs/`, `traces/`   | Harbor output and decision records for A, B and Best on the held-out ids                                                                      |
+| `evidence/`          | Model A/B check (12 Dec 2026) and plugin mock tests                                                                                           |
+| `interim/`           | Interim submission: Sim Hours world and scenarios                                                                                             |
+
+## Credits and what is ours
+
+- **Pi** (Earendil Works) provides the virtual-model API (`pi.registerVirtualModel`) that the router uses.
+- **Pi examples, read and not copied:** `examples/extensions/jev-router.ts` (pi-jev-router) shaped the virtual-model approach. `examples/extensions/subagent/` shaped how `delegate_subtask` spawns a child `pi --mode json -p --no-session` and reads its JSON events.
+- **Harbor** (Laude Institute) provides the `pi` adapter that `RoutedPi` subclasses.
+- **The tutors' "Free API keys" guide** shaped the $0 model pool and the 413/429/503 handling.
+- **Ours:** everything in `plugin/router/`, `policy/`, `harbor_agent/`, `scripts/` and `tests/`. Written with an AI coding agent and reviewed by the author.
+- **No third-party packages are installed.** The plugin uses only Pi's bundled modules and Node built-ins.
