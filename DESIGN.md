@@ -49,7 +49,7 @@ Before every decision that could change the model, the router estimates the cost
 
 - **Prefix:** P = prompt tokens of the latest response + its output + new messages since then (characters ÷ 4). On the first call, P = all messages' characters ÷ 4.
 - **Warm cache:** the last response came from the current model, and the time since it is below the model's cache lifetime (300 s), and no compaction has happened since.
-- **Stay, warm:** `prev_prompt × cache_read + (P − prev_prompt) × cache_write + out × output`.
+- **Stay, warm:** `C × cache_read + (P − C) × cache_write + out × output`, where C = the previous prompt rounded down to whole cache blocks (`cache_block_tokens`: 4,384 for OpenRouter's Nemotron, as observed in the tuning run; 1 for Gemini).
 - **Stay, cold:** `P × cache_write + out × output`.
 - **Switch:** the new model never reads the old model's cache: `P × cache_write_new + out × output_new`.
 - **Payback:** calls needed for the steady-state saving per call (both models warm) to recover the switch's extra cost. A step up never pays back in money; only quality justifies it.
@@ -61,7 +61,7 @@ Before every decision that could change the model, the router estimates the cost
 - **Switching down to tier2:** 60,000 × $0.30/M = **$0.018**, 4× dearer for that call.
 - **Steady state after the switch:** each later call reads the cache for $0.0036 on tier2 instead of $0.0045 on tier3, saving about $0.0009 per call, before output.
 - **Output dominates:** with 500 output tokens per call, tier2 saves (7.50 − 1.20) × 500/M ≈ $0.0032 per call. The extra $0.0135 is then recovered in about 4 calls.
-- **With a cold cache** (idle past the cache lifetime, after a compaction, or at a sub-task), staying costs 60,000 × $1.50/M = $0.09 and switching down costs $0.018. Switching is 5× cheaper, which is why the policy allows step-downs on a cold cache only.
+- **With a cold cache** (idle past the cache lifetime, after a compaction, or at a sub-task), staying costs 60,000 × $1.50/M = $0.09 and switching down costs $0.018. Switching is 5× cheaper. So a step-down on a warm cache must pay back within 4 calls (`decide()` rule `no_switch.warm_cache_step_down`), and on a cold cache with no signal firing, `decide()` actively steps down to the start tier (rule `step_down.cache_cold`, mock test `evidence/plugin-mock-tests/coldcache/`: step-down at call 9, one call earlier than the warm-cache `basic` test). Sub-tasks start cold and always go to tier1.
 
 ## What a switch loses
 
@@ -72,7 +72,7 @@ Before every decision that could change the model, the router estimates the cost
 ## Compaction
 
 - **What Pi's compaction does:** it summarises older turns and rewrites the prefix. Summary requests disable cache writes (Pi `docs/compaction.md`).
-- **How the plugin treats it:** the `session_compact` handler writes a `compaction` trace and marks every cache cold, so the next estimate treats the call as a cache rebuild, and therefore a cheap moment to switch.
+- **How the plugin treats it:** the `session_compact` handler writes a `compaction` trace and marks every cache cold (`estimateSwitch()` gets `compactedSinceLastCall`), so the next estimate treats the call as a cache rebuild and `decide()` may step down under `step_down.cache_cold`.
 - **Summary requests themselves** are `direct` requests: the router sends them to tier1, and they are not routing decisions.
 
 ## Does a model change take effect at the next LLM call?

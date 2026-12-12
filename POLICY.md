@@ -1,4 +1,4 @@
-# Routing policy, version 1.0.0
+# Routing policy, version 1.2.0
 
 This page explains the rules in [`policy/policy.json`](policy/policy.json) in plain words. The router follows that file; this page and the file say the same thing. To change a rule, change the file, raise its `version`, and check the change against past traces before relying on it.
 
@@ -14,6 +14,7 @@ This page explains the rules in [`policy/policy.json`](policy/policy.json) in pl
 
 - **Prices:** checked on 12 December 2026 from OpenRouter's model list. For the free models, these are the prices of the paid version. We pay $0; the prices are used to compare choices and to report a reference cost.
 - **Cache lifetime:** assumed to be 5 minutes for every model. After 5 idle minutes, a model's cache is treated as gone.
+- **Cache blocks:** OpenRouter reported Nemotron cache reads only in whole blocks of 4,384 tokens, so the estimate counts only whole blocks as cached for tier1 and tier2. Gemini is treated as caching token by token.
 - **Gemini 4 Hydrogen cannot turn thinking off.** Its lowest effort is "low". Observed on 12 Dec 2026; see `evidence/model-check-2026-12-12/`.
 
 ## Where a task starts
@@ -46,6 +47,7 @@ Each of these signals, read from the session itself, counts once:
 2. **Failing tests:** the latest shell output shows failing tests (`N failed`, `FAILED`, `AssertionError`, a traceback, or a collection error).
 3. **Going in circles:** the same file edited 3 or more times.
 4. **No progress:** 8 or more turns in a row without a file edit.
+5. **No passing tests:** 12 or more calls since a test run last passed (or since the start). Added in 1.1.0 after a tuning task failed with no other signal firing in 21 calls.
 
 One signal moves the task up one tier, and two or more move it up two. With two or more signals, effort rises to medium.
 
@@ -53,6 +55,8 @@ One signal moves the task up one tier, and two or more move it up two. With two 
 
 - After **6 tool results in a row without an error**, the task moves down one tier, but never below the starting tier.
 - It steps down **only when it is cheap to switch**: either the cache is already cold, or the switch pays for itself within 4 calls.
+- **When the cache is already cold** (idle past the cache lifetime, or after a compaction) and no step-up signal is firing, the task moves straight back to the starting tier, without waiting for 6 clean results: switching then costs no more than staying. Added in 1.2.0.
+- Sub-tasks always start cold, so they always go to the cheapest tier (see Sub-tasks).
 
 ## When not to switch
 
