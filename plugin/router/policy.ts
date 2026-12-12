@@ -59,6 +59,7 @@ export interface Policy {
     why: string;
     clean_tool_results: number;
     only_when_cache_cold_or_switch_pays: boolean;
+    prefer_when_cache_cold: boolean;
   };
   no_switch: {
     why: string;
@@ -181,7 +182,8 @@ export function validatePolicy(raw: unknown): Policy {
   );
   exactKeys(
     p.step_down,
-    ["why", "clean_tool_results", "only_when_cache_cold_or_switch_pays"],
+    ["why", "clean_tool_results", "only_when_cache_cold_or_switch_pays",
+      "prefer_when_cache_cold"],
     "step_down",
   );
   exactKeys(

@@ -6,6 +6,7 @@ import type { Advice } from "./engines.ts";
 import type { Effort, Policy } from "./policy.ts";
 import { clampEffort, rank, tierAt } from "./policy.ts";
 import type { Features } from "./signals.ts";
+import { firedSignals } from "./signals.ts";
 import type { SwitchEstimate } from "./cost.ts";
 
 export interface Decision {
@@ -134,6 +135,19 @@ export function decide(i: DecideInput): Decision {
     rule = "cost_ceiling";
     checked.push(`cost ceiling $${p.cost_ceiling_usd_per_task} reached`);
   }
+  // Cold cache (idle past the cache lifetime, after a compaction, or no cached prefix yet): a
+  // switch costs no more than staying, so step back down to the start tier when nothing is wrong.
+  if (
+    rule === "stay" &&
+    p.step_down.prefer_when_cache_cold &&
+    target > Math.max(rank(p, p.start_tier), floorRank) &&
+    firedSignals(i.features, p).length === 0 &&
+    !i.estimateFor(i.currentTier).stay.cache_warm
+  ) {
+    target = Math.max(rank(p, p.start_tier), floorRank);
+    rule = "step_down.cache_cold";
+    checked.push("cache cold and no signal fired: switching costs no more than staying");
+  }
   let tier = tierAt(p, target);
 
   // 3. No-switch rules. A floor always applies; everything else must pass them.
@@ -154,7 +168,7 @@ export function decide(i: DecideInput): Decision {
       };
     }
     if (
-      rule === "step_down" &&
+      rule.startsWith("step_down") &&
       warm &&
       p.step_down.only_when_cache_cold_or_switch_pays
     ) {

@@ -9,7 +9,7 @@ cp "$ROOT/tests/fixtures/agent/models.json" "$OUT/agent/"
 env "$@" python3 -I "$ROOT/tests/mock_openai.py" 8765 > "$OUT/mock-requests.jsonl" 2>&1 &
 MOCK=$!; trap 'kill $MOCK 2>/dev/null' EXIT; sleep 1
 docker run --rm --add-host=host.docker.internal:host-gateway \
-  -e PI_CODING_AGENT_DIR=/agent -e ROUTER_POLICY=/plugin/tests/policy.mock.json -e ROUTER_TRACE_DIR=/traces \
+  -e PI_CODING_AGENT_DIR=/agent -e ROUTER_POLICY=/plugin/tests/${MOCK_POLICY:-policy.mock.json} -e ROUTER_TRACE_DIR=/traces \
   -e ROUTER_ENGINE="${ROUTER_ENGINE:-rules}" -e ROUTER_DISABLED="${ROUTER_DISABLED:-0}" \
   -v "$ROOT":/plugin:ro -v "$OUT/work":/work -v "$OUT/traces":/traces -v "$OUT/agent":/agent -w /work \
   pi-eval:1.8.0 pi --print --mode json --no-session -e /plugin/plugin/router/index.ts --model router/auto "$PROMPT" \

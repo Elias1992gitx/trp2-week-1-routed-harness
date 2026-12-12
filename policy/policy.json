@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "updated": "2026-12-12",
   "note": "Routing rules for the Pi router. POLICY.md explains every field in plain words. The decision engine only advises; these rules decide.",
   "models": {
@@ -94,7 +94,8 @@
   "step_down": {
     "why": "Move back to a cheaper model once the trouble is over, but only when it is cheap to switch.",
     "clean_tool_results": 6,
-    "only_when_cache_cold_or_switch_pays": true
+    "only_when_cache_cold_or_switch_pays": true,
+    "prefer_when_cache_cold": true
   },
   "no_switch": {
     "why": "A switch on a warm cache rebuilds the cache on the new model. Do not pay that unless it pays back soon.",
