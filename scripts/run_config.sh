@@ -16,6 +16,9 @@ CONF=${1:?usage: run_config.sh A|B|Best [task-id ...]}
 shift
 if [ $# -gt 0 ]; then IDS=("$@"); else IDS=($(grep -oE '[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+' HELDOUT.md | sort -u)); fi
 MAX_TURNS=${MAX_TURNS:-30}
+# Harbor's built-in pi adapter reads provider keys from Harbor's own environment, not from
+# --env-file (which only reaches the task container). Load .env here; values are never printed.
+set -a; . ./.env; set +a
 export PATH="$HOME/.local/bin:$PATH" PYTHONWARNINGS=ignore PYTHONPATH="$PWD"
 
 case "$CONF" in
