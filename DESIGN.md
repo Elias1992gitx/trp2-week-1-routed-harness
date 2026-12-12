@@ -1,6 +1,6 @@
 # Design: the routed harness
 
-A Pi 1.8.0 extension (`plugin/router/`) that picks the model and reasoning effort for every LLM call and for every delegated sub-task. The rules are in `policy/policy.json` (explained in `POLICY.md`).
+A Pi 1.8.0 extension (`plugin/router/`) that picks the model and effort for every LLM call and every sub-task. Rules: `policy/policy.json`, explained in `POLICY.md`.
 
 ## Architecture
 
@@ -9,87 +9,104 @@ A Pi 1.8.0 extension (`plugin/router/`) that picks the model and reasoning effor
                         │  before every LLM request
                         ▼
  ┌──────────── router/auto (virtual model, plugin/router/index.ts) ───────────┐
- │ signals.ts   features from the session: failed commands, failing tests,    │
- │              repeated edits, turns without progress, touched paths,        │
- │              prefix size, time since last call                             │
+ │ signals.ts   session features: failed commands, failing/no passing tests,  │
+ │              repeated edits, no progress, touched paths, prefix, idle time │
  │ engines.ts   ENGINE (advice): rules | llm  ──► {tier, effort, confidence}  │
- │ decide.ts    POLICY (decides): errors → floors → cost ceiling → clamp      │
- │              engine answer → no-switch rules (min calls, warm-cache payback, │
- │              latency target)                                               │
+ │ decide.ts    POLICY (decides): errors → floors → ceiling → engine clamped  │
+ │              → cold-cache step-down → no-switch rules                      │
  │ cost.ts      stay vs switch estimate (prefix, cache warmth, prices)        │
  └───────┬───────────────────────────────────────────────────────┬────────────┘
-         │ physical model + thinking level                       │ JSONL record
+         │ model + thinking level                                │ JSONL record
          ▼                                                       ▼
- tier1/tier2: OpenRouter :free (Nemotron)      ROUTER_TRACE_DIR/decisions.jsonl
- tier3: Google Gemini API (Gemini 4 Hydrogen)  (+ actual usage at message_end,
-                                                 receipt at agent_settled)
+ tier1/2: OpenRouter :free (Nemotron)            decisions.jsonl (+ reported usage
+ tier3:   Google (Gemini 4 Hydrogen)              at message_end; receipt at end)
  delegate_subtask tool ──► child `pi -p --no-session` on tier1 with a written spec
 ```
 
-## Engines and their shared interface
+## Engines
 
-- **Interface:** `Engine.suggest({features, currentTier, reason}) → {tier, effort, confidence, rationale}` (`engines.ts`).
-- **`RulesEngine`:** no LLM. It reads the step-up signals: one signal moves up one tier, two or more move up two with effort medium. A clean streak of 6 tool results moves down one tier.
-- **`LlmEngine`:** a hosted decision model, Gemini 3.1 Flash-Lite, used because Jev is not available to us. It gets the session features and the task text, fenced as data, and must answer in JSON. It is called only on a user request or when the fired signals change. On any failure (no key, HTTP error, timeout of 8 s, unknown tier) it falls back to the rules answer with confidence 0.
-- **Swapping:** set `ROUTER_ENGINE=rules|llm`. The policy file and `decide.ts` are untouched.
-- **What an engine can do:** its answer is clamped in `decide.ts` after it is returned. A floor raises it; the ceiling and the no-switch rules can hold it back. Text injected into a task can push the LLM engine _up_ (costing reference money), but never below a floor. The mock `floor` test shows the floor overriding the engine's step-down at calls 10–11.
+- **Shared interface:** `Engine.suggest(input) → {tier, effort, confidence, rationale}` (`engines.ts`). `ROUTER_ENGINE=rules|llm` swaps the engine without touching the policy.
+- **`RulesEngine`** uses no LLM:
+  - one fired signal moves up one tier;
+  - two or more move up two, at effort medium;
+  - 6 clean tool results move down one tier.
+- **`LlmEngine`** uses Gemini 3.1 Flash-Lite, because Jev was not available to us.
+  - It sees the features and the task text, fenced as data, and answers in JSON.
+  - It is called on a user turn or when the fired signals change.
+  - On any failure it falls back to the rules answer, with confidence 0.
+- **What an engine's answer can do:** `decide()` clamps it _after_ it returns. A floor raises it; the cost ceiling and the no-switch rules hold it back. Task text can raise a floor but never lower one. Mock test: `evidence/plugin-mock-tests/floor/`.
 
 ## Two levels of routing
 
-| Level         | Where it decides                                                                                           | Context the work receives                                                                                                                                     | Cost                                                                                                                                      |
-| ------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Between calls | `route()` of the virtual model `router/auto`, before every request (`reason`: user, continuation or retry) | Pi's own full context, unchanged. The plugin never rewrites the request: no `before_provider_request` and no `context` handler                                | Staying: cached prefix at the cache-read price plus new tokens. Switching: the whole prefix at full or cache-write price on the new model |
-| Sub-task      | `delegate_subtask` tool, which spawns a child `pi --no-session` on tier1                                   | Only a written spec of at most 6,000 characters: the goal, the parent's facts, files already read, and the tail of the last command output. No parent history | Always a cold cache: spec tokens at the input price. Recorded as a `subtask` trace and added to the session with `pi.appendUsage`         |
+| Level         | Decides in                                                 | Context the work receives                                                                                                                      |
+| ------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Between calls | `route()` of `router/auto`, before every request           | Pi's own context, unchanged. The plugin has no `before_provider_request` or `context` handler, and changes no messages, system prompt or tools |
+| Sub-task      | `delegate_subtask` tool → child `pi --no-session` on tier1 | Only a written spec of at most 6,000 characters (see below). No parent history, so the cache starts cold                                       |
 
-The spec is the one place this plugin assembles context. It carries what the child would otherwise have to rediscover: which files matter, and what failed.
+The spec is the only context the plugin assembles. It holds:
 
-## Switch-cost model (`cost.ts`)
+- the goal;
+- the parent's stated facts;
+- the files the parent already read;
+- the tail of the last command output.
 
-Before every decision that could change the model, the router estimates the cost of the next call if it stays and if it switches, and logs both.
+These are what a fresh-context child would otherwise rediscover, or get wrong: which files matter, and what just failed. The child's usage is added with `pi.appendUsage` and logged as a `subtask` trace.
 
-- **Prefix:** P = prompt tokens of the latest response + its output + new messages since then (characters ÷ 4). On the first call, P = all messages' characters ÷ 4.
-- **Warm cache:** the last response came from the current model, and the time since it is below the model's cache lifetime (300 s), and no compaction has happened since.
-- **Stay, warm:** `C × cache_read + (P − C) × cache_write + out × output`, where C = the previous prompt rounded down to whole cache blocks (`cache_block_tokens`: 4,384 for OpenRouter's Nemotron, as observed in the tuning run; 1 for Gemini).
+## Switch-cost model (`cost.ts`, `estimateSwitch`)
+
+`route()` estimates the next call's cost _if it stays_ and _if it switches_ before choosing, and logs both.
+
+**Inputs:**
+
+- **Prefix P:** the last prompt, plus its output, plus new message characters ÷ 4.
+- **Warm cache:** the last call was on this model, less than `cache_ttl_seconds` (300 s) ago, and there has been no compaction since.
+
+**Estimates:**
+
+- **Stay, warm:** `C × cache_read + (P − C) × cache_write + out × output`. C is the previous prompt in whole cache blocks: 4,384 tokens for Nemotron, as measured in the tuning run; 1 for Gemini.
 - **Stay, cold:** `P × cache_write + out × output`.
-- **Switch:** the new model never reads the old model's cache: `P × cache_write_new + out × output_new`.
-- **Payback:** calls needed for the steady-state saving per call (both models warm) to recover the switch's extra cost. A step up never pays back in money; only quality justifies it.
-- **After the call:** the provider's reported `input`, `cacheRead`, `cacheWrite` and `output` are logged, together with the reference cost and the estimate error, so every estimate can be checked.
+- **Switch:** `P × cache_write_new + out × output_new`. A new model never reads the old model's cache.
+- **Payback:** the switch's extra cost ÷ the steady saving per call once both are warm.
 
-**When a switch pays,** at our prices, worked from the brief's example of a 60,000-token prefix with a warm cache:
+**After the call:** the reported `input`, `cacheRead`, `cacheWrite` and `output` are logged next to the estimate. RESULTS.md compares them call by call.
 
-- **Staying on tier3:** 60,000 × $0.075/M = **$0.0045**.
-- **Switching down to tier2:** 60,000 × $0.30/M = **$0.018**, 4× dearer for that call.
-- **Steady state after the switch:** each later call reads the cache for $0.0036 on tier2 instead of $0.0045 on tier3, saving about $0.0009 per call, before output.
-- **Output dominates:** with 500 output tokens per call, tier2 saves (7.50 − 1.20) × 500/M ≈ $0.0032 per call. The extra $0.0135 is then recovered in about 4 calls.
-- **With a cold cache** (idle past the cache lifetime, after a compaction, or at a sub-task), staying costs 60,000 × $1.50/M = $0.09 and switching down costs $0.018. Switching is 5× cheaper. So a step-down on a warm cache must pay back within 4 calls (`decide()` rule `no_switch.warm_cache_step_down`), and on a cold cache with no signal firing, `decide()` actively steps down to the start tier (rule `step_down.cache_cold`, mock test `evidence/plugin-mock-tests/coldcache/`: step-down at call 9, one call earlier than the warm-cache `basic` test). Sub-tasks start cold and always go to tier1.
+**When a switch pays**, for a 60,000-token prefix at our prices:
+
+| Cache state | Stay on tier3               | Switch to tier2           |
+| ----------- | --------------------------- | ------------------------- |
+| Warm        | 60,000 × $0.075/M = $0.0045 | 60,000 × $0.30/M = $0.018 |
+| Cold        | 60,000 × $1.50/M = $0.09    | $0.018 (5× cheaper)       |
+
+- **Warm:** the switch costs $0.0135 extra, but saves about $0.0032 a call on 500 output tokens ((7.50 − 1.20) × 500/M). **Break-even is about 4 calls.** `decide()` allows a warm step-down only if payback ≤ 4 calls (rule `no_switch.warm_cache_step_down`).
+- **Cold** (idle past the cache lifetime, or after a compaction), the switch is cheaper outright. `decide()` steps down to the start tier as soon as no signal is firing (rule `step_down.cache_cold`). In the mock, that happened at call 9, against call 10 with a warm cache (`evidence/plugin-mock-tests/coldcache/`).
+- **Sub-tasks** always start cold, so they always go to tier1.
 
 ## What a switch loses
 
-- **The prompt cache.** The trace field `switch_loses.cached_prefix_tokens_lost` records it.
-- **The previous model's thinking blocks and signatures.** Pi's `transformMessages()` strips them on a model change; this was observed in Pi 1.8.0 source and container tests (`interim/SOURCES.md`). The trace records `thinking_blocks_dropped_by_pi`.
-- **Tool and reasoning formats.** These differ by provider: OpenRouter uses OpenAI chat completions, and Gemini uses `google-generative-ai`. Pi converts between them, and the plugin does not touch them.
-- **The ability to switch into Gemini at all, once another model has called tools.** Found on the held-out runs: Gemini requires a `thought_signature` on every function call in the history. The tool calls Nemotron made have none, and Pi cannot create one, so Google rejects the request with HTTP 400 (`traces/copier-org__copier-2646__*.jsonl` call 7). The plugin does not work around this: adding signatures would mean rewriting the request. A step-up from OpenRouter to Gemini therefore fails mid-task (KNOWN_GAPS item 6). Switching into Gemini works when the earlier tool calls came from Gemini, or when there are none (Best `olofk` calls 2 and 9).
+- **The prompt cache.** The trace records `switch_loses.cached_prefix_tokens_lost`.
+- **The previous model's thinking blocks and signatures.** Pi's `transformMessages()` strips them on a model change (`interim/SOURCES.md`). The trace records `thinking_blocks_dropped_by_pi`.
+- **Provider formats.** OpenRouter uses OpenAI chat completions and Gemini uses `google-generative-ai`. Pi converts between them; the plugin does not.
+- **Switching into Gemini at all, after another model has called tools.**
+  - Gemini requires a `thought_signature` on every earlier function call. Nemotron's calls have none, so Google answers HTTP 400 (`traces/copier-org__copier-2646__*.jsonl`, call 7).
+  - It works when every earlier tool call is Gemini's, or there are none (`olofk` calls 2 and 9).
+  - Not worked around, since that would mean rewriting the request (KNOWN_GAPS item 6).
 
 ## Compaction
 
-- **What Pi's compaction does:** it summarises older turns and rewrites the prefix. Summary requests disable cache writes (Pi `docs/compaction.md`).
-- **How the plugin treats it:** the `session_compact` handler writes a `compaction` trace and marks every cache cold (`estimateSwitch()` gets `compactedSinceLastCall`), so the next estimate treats the call as a cache rebuild and `decide()` may step down under `step_down.cache_cold`.
-- **Summary requests themselves** are `direct` requests: the router sends them to tier1, and they are not routing decisions.
+- **What Pi does:** compaction summarises older turns and rewrites the prefix, so every cache is lost.
+- **What the plugin does:**
+  - The `session_compact` handler (`index.ts`) writes a `compaction` trace and marks the cache cold. The next `estimateSwitch()` gets `compactedSinceLastCall`.
+  - That lets `step_down.cache_cold` fire.
+  - Summary requests (`reason: direct`) go to tier1.
 
-## Does a model change take effect at the next LLM call?
+## Does a model change take effect at the next LLM call? Yes.
 
-**Yes.**
-
-- **`pi.setModel()`** (used by `/route off`), Pi 1.8.0 in Docker image `pi-eval:1.8.0` against a mock OpenAI server:
-  - a `tool_result` hook called `pi.setModel()`;
-  - the very next request in the same agent loop carried the new model;
-  - its reasoning effort was reset, and `hasReasoningInHistory` was false (`interim/SOURCES.md`).
-- **The virtual model:** `route()` runs before every request. In every mock test (`evidence/plugin-mock-tests/*/`), the model in each decision's `to.model` equals the model the mock server received for that same call (`mock-requests.jsonl`) and the model Pi recorded in `actual.model`.
-- **The same check on real providers** is run in the Harbor traces. `scripts/check_traces.py` counts any mismatches.
+- **`pi.setModel()`, used by `/route off`:** in `pi-eval:1.8.0` against a mock server, a `tool_result` hook called `pi.setModel()`. The very next request carried the new model, with its effort reset (`interim/SOURCES.md`).
+- **The virtual model:** `scripts/check_traces.py` compares each decision's `to.model` with the model that answered (`actual.provider/model`).
+  - **Result: 0 mismatches** across 60 mock decisions (`evidence/plugin-mock-tests/`) and 31 real held-out decisions (`traces/`).
 
 ## Platform
 
-- **Pi:** `@earendil-works/pi-coding-agent@1.8.0`.
-- **Harbor:** 0.28.0.
-- **Agent adapter:** Harbor's built-in `pi` adapter for A and B. For Best, `harbor_agent.routed_pi:RoutedPi`, a subclass that uploads the plugin and policy, adds `--extension`, passes both provider keys, and sets `ROUTER_TRACE_DIR` under the agent logs directory.
-- **Proof of loading:** each Best run's trace starts with a `plugin_loaded` record carrying `harbor: "harbor 0.28.0, agent harbor_agent.routed_pi:RoutedPi"`.
+- **Versions:** Pi `@earendil-works/pi-coding-agent@1.8.0` and Harbor 0.28.0.
+- **Best's adapter:** `harbor_agent.routed_pi:RoutedPi` uploads the plugin and policy, adds `--extension`, passes both keys, and writes traces under the agent logs.
+- **Proof of loading:** every Best trace starts with a `plugin_loaded` record naming Harbor 0.28.0 and RoutedPi.

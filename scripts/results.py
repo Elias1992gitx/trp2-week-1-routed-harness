@@ -120,15 +120,16 @@ def main():
             per_task.append((conf, tid, oc, str(len(calls)), f"${t_usd:.4f}", str(sw), f"{w/60:.1f}" if w else "n/a", trial.name))
         total = agg["cached_usd"] + agg["uncached_usd"] + agg["output_usd"] + agg["sub_usd"]
         prompt = agg["inp"] + agg["cr"] + agg["cw"]
-        per_pass = (lambda x: f"${x / agg['passed']:.4f}" if agg["passed"] else "n/a (0 passed)")
+        no_ok = not lat  # no successful LLM call in this configuration
+        per_pass = (lambda x: f"${x / agg['passed']:.4f}" if agg["passed"] else f"undefined: 0 passed (total ${x:.4f})")
         totals.append((conf, f"${agg['cached_usd']:.4f}", f"${agg['uncached_usd']:.4f}", f"${agg['output_usd']:.4f}", f"${agg['sub_usd']:.4f}", f"${total:.4f}", f"{agg['inp'] + agg['cw']:,}", f"{agg['cr']:,}", f"{agg['out']:,}", "$0"))
         rows.append((
             conf,
             f"{agg['passed']}/{len(ids)}" + ("" if agg["ran"] == len(ids) else f" ({len(ids) - agg['ran']} not run)"),
             per_pass(total), per_pass(agg["cached_usd"]), per_pass(agg["uncached_usd"]), per_pass(agg["output_usd"]), per_pass(agg["sub_usd"]),
             f"${total:.4f}",
-            f"{100 * agg['cr'] / prompt:.1f}%" if prompt else "n/a",
-            f"{statistics.median(lat) / 1000:.1f}" if lat else "n/a",
+            f"{100 * agg['cr'] / prompt:.1f}%" if prompt else "none: no successful call (quota 429)",
+            f"{statistics.median(lat) / 1000:.1f}" if lat else "none: no successful call (quota 429)",
             f"{statistics.median(wall) / 60:.1f}" if wall else "n/a",
             str(agg["switches"]),
             str(agg["calls"]),
