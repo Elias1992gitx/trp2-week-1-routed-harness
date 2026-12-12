@@ -509,6 +509,12 @@ export default function (pi: ExtensionAPI) {
     console.error(`\n${text}\n`);
   });
 
+  // Print mode has no UI, so notifications would be dropped: write them to stderr there.
+  const say = (ctx: any, text: string, level: "info" | "warning" | "error" = "info") => {
+    if (ctx.hasUI) ctx.ui.notify(text, level);
+    else process.stderr.write(text + "\n");
+  };
+
   pi.registerCommand("route", {
     description: "Explain the latest routing decisions; /route off|on|receipt",
     handler: async (args, ctx) => {
@@ -525,7 +531,7 @@ export default function (pi: ExtensionAPI) {
           pinned: modelName(policy.pinned_tier_when_off),
           set_model_ok: ok,
         });
-        ctx.ui.notify(
+        say(ctx, 
           `Routing off. Pinned to ${policy.models[policy.pinned_tier_when_off].label}.`,
           "info",
         );
@@ -535,17 +541,17 @@ export default function (pi: ExtensionAPI) {
         rt.disabled = false;
         const virt = ctx.modelRegistry.find("router", "auto");
         if (virt) await pi.setModel(virt);
-        ctx.ui.notify("Routing on (router/auto).", "info");
+        say(ctx, "Routing on (router/auto).", "info");
         return;
       }
       if (arg === "receipt") {
-        ctx.ui.notify(receipt().text, "info");
+        say(ctx, receipt().text, "info");
         return;
       }
       const recent = rt.records
         .filter((x) => x.type === "decision" && x.actual)
         .slice(-5);
-      ctx.ui.notify(
+      say(ctx, 
         recent.length
           ? recent.map(explain).join("\n")
           : "No routing decisions yet.",

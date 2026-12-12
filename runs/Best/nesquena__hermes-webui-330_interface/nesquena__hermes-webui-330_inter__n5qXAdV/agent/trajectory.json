@@ -1,0 +1,88 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "01a26a91-1d5f-7737-85e8-bfc5f7acf23d",
+  "agent": {
+    "name": "pi",
+    "version": "1.8.0",
+    "model_name": "router/auto"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-12T14:03:45.792Z",
+      "source": "user",
+      "message": "Onboarding should not block already configured Hermes Web UI deployments, and API keys entered during onboarding should be usable immediately.\n\nHosting providers can preconfigure a Hermes Web UI instance before handing it to a user. In that case, the onboarding wizard should not force an extra settings write when chat is already ready. Separately, when a user enters an API key through onboarding, the running server should be able to use that key immediately instead of requiring a restart.\n\n## Interface",
+      "extra": {
+        "pi_event_id": "59345934",
+        "pi_parent_id": "378fba81"
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-12T14:03:46.670Z",
+      "source": "agent",
+      "model_name": "router/auto",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "03acd2a4",
+        "pi_parent_id": "5bfd293d",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-12T14:03:49.478Z",
+      "source": "agent",
+      "model_name": "router/auto",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "2d50d085",
+        "pi_parent_id": "067c5eb5",
+        "provider": "google",
+        "api": "google-generative-ai",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 0,
+    "total_completion_tokens": 0,
+    "total_cached_tokens": 0,
+    "total_steps": 3,
+    "extra": {
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 0,
+      "pi_total_tokens": 0
+    }
+  }
+}

@@ -1,0 +1,15 @@
+Routing receipt (plugin 1.0.0, policy 1.2.0, engine rules)
+Calls: 2 (+0 sub-tasks), switches: 1
+Model mix: tier2 Nemotron 3 Ultra (free) - configuration B x1; tier3 Gemini 4 Hydrogen - configuration A x1
+Tokens: 0 uncached in, 0 cached in, 0 cache write, 0 out. Cache hit rate 0.0%
+Reference cost: $0.00000 (cached in $0.00000, uncached in $0.00000, out $0.00000). Actual spend: $0.
+Estimated cost if pinned to Gemini 4 Hydrogen - configuration A: $0.00000 (estimate).
+Turn routing off: /route off, or start Pi with ROUTER_DISABLED=1, or select a physical model instead of router/auto.
+
+Latest decisions:
+Call 1: ran Nemotron 3 Ultra (free) - configuration B (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00028 for this call (cache cold: no previous call on this model).
+  Reported: 0 uncached + 0 cached input, 0 output tokens; reference cost $0.00000; actual spend $0.
+Call 2: ran Gemini 4 Hydrogen - configuration A (tier3, effort low). Rule: errors.429: switch provider (openrouter -> google). Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Switched from tier2. Staying would have cost about $0.00028; switching about $0.00169 (cache cold: no previous call on this model; pays back in never, money-wise calls).
+  Reported: 0 uncached + 0 cached input, 0 output tokens; reference cost $0.00000; actual spend $0.

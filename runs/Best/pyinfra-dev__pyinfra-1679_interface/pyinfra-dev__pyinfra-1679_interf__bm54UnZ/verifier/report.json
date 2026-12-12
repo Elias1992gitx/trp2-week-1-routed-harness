@@ -1,0 +1,22 @@
+{
+  "fail_to_pass": {
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_connecttimeout_sets_timeout_kwarg": "FAILED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_proxyjump": "FAILED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_proxyjump_propagates_connecttimeout": "FAILED"
+  },
+  "pass_to_pass": {
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfigMissing::test_load_ssh_config_no_exist": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_include_loop_ssh_config": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_invalid_ssh_config": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent_none": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_inline_comments": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_multiple_known_hosts": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_missing_hostkey": "PASSED",
+    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_test_paramiko_connect_kwargs": "PASSED"
+  },
+  "fail_to_pass_ok": false,
+  "pass_to_pass_ok": true,
+  "resolved": false
+}

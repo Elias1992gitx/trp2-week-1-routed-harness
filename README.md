@@ -8,6 +8,7 @@ A Pi plugin that routes each LLM call, and each delegated sub-task, to a model a
 - **Recommendation to Copperline:** [MEMO.md](MEMO.md)
 - **Claims and gaps:** [CLAIMS.md](CLAIMS.md), [KNOWN_GAPS.md](KNOWN_GAPS.md)
 - **Failures:** [PREDICTIONS.md](PREDICTIONS.md) (committed before the first held-out run) and [FAILURES.md](FAILURES.md)
+- **Read first:** free-tier daily quotas ran out during the held-out runs. A made no successful call, and B made real calls on one task. See RESULTS.md and KNOWN_GAPS.md.
 
 ## Pinned platform
 
@@ -15,7 +16,7 @@ A Pi plugin that routes each LLM call, and each delegated sub-task, to a model a
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pi            | `@earendil-works/pi-coding-agent@1.8.0` (Harbor installs it in each task container with `--ak version=1.8.0`; local tests use Docker image `pi-eval:1.8.0`) |
 | Harbor        | `harbor==0.28.0` (`uv tool install "harbor==0.28.0"`)                                                                                                       |
-| Agent adapter | A and B: Harbor's built-in `pi` adapter. Best: `harbor_agent.routed_pi:RoutedPi`, a subclass of that adapter (`harbor_agent/routed_pi.py`)                  |
+| Agent adapter | B: Harbor's built-in `pi` adapter. A: `harbor_agent.pinned_pi:PinnedPi`, the built-in adapter plus the API keys (the built-in adapter passed no Google key). Best: `harbor_agent.routed_pi:RoutedPi`, the built-in adapter plus the plugin, policy and keys |
 | Dataset       | `swe-rebench/swe-rebench-leaderboard@2`                                                                                                                     |
 | Models        | A: Gemini 4 Hydrogen (Google AI Studio, free tier). B: Nemotron 3 Ultra `:free` (OpenRouter). Router tiers: see POLICY.md                                   |
 
@@ -34,7 +35,7 @@ scripts/run_config.sh Best            # or A, or B; no ids = every id in HELDOUT
 scripts/run_config.sh A copier-org__copier-2646
 ```
 
-Output goes to `jobs/<config>/`. Then `python3 -I scripts/collect_runs.py` copies run files into `runs/` and decision traces into `traces/` (adding each task's outcome), and `python3 -I scripts/results.py` writes the tables in `RESULTS.md` from those files.
+Output goes to `jobs/<config>/`. Then `python3 -I scripts/collect_runs.py` copies run files into `runs/` and decision traces into `traces/` (adding each task's outcome), and `python3 -I scripts/results.py` and `python3 -I scripts/estimates.py` write the tables in `RESULTS.md` from those files.
 
 ## Use and switch off
 
@@ -69,7 +70,7 @@ Check traces with `python3 -I scripts/check_traces.py <dir>`.
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `plugin/router/`     | The plugin: `index.ts` (virtual model, traces, `/route`, receipt, sub-tasks), `policy.ts`, `engines.ts`, `decide.ts`, `cost.ts`, `signals.ts` |
 | `policy/policy.json` | The policy file (version 1.0.0)                                                                                                               |
-| `harbor_agent/`      | Harbor adapter for the Best configuration                                                                                                     |
+| `harbor_agent/` | Harbor adapters: `routed_pi.py` (Best) and `pinned_pi.py` (A) |
 | `scripts/`           | Run, collect, results and trace-check scripts                                                                                                 |
 | `runs/`, `traces/`   | Harbor output and decision records for A, B and Best on the held-out ids                                                                      |
 | `evidence/`          | Model A/B check (12 Dec 2026) and plugin mock tests                                                                                           |

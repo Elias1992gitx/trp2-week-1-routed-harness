@@ -1,0 +1,907 @@
+{
+  "schema_version": "ATIF-v1.7",
+  "session_id": "01a26a73-292c-74ce-bb73-b89b35e5f0ae",
+  "agent": {
+    "name": "pi",
+    "version": "1.8.0",
+    "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+  },
+  "steps": [
+    {
+      "step_id": 1,
+      "timestamp": "2026-12-12T13:31:02.207Z",
+      "source": "user",
+      "message": "/tmp/copier._vcs.clone... directories er not being deleted after failed update\n### Describe the problem\n\n/tmp/copier._vcs.clone... directories er not being deleted after failed update.\nWe run batch updates of almost 200 subprojects in CI piplines. If it fails a number of times the disk runs full.\nTo do the cleanup outside of copier requires locks because of parallel processes and unknown directory names.\n\n\n### Template\n\nAny template\n\n### To Reproduce\n\nrun `copier update` in a subproject, kill it before it finishes.\n\n\n\n### Logs\n\n```console\n\n```\n\n### Expected behavior\n\ntmp directories are always deleted (optionally left for investigation if an option is provided).\n\n### Screenshots/screencasts/logs\n\n_No response_\n\n### Operating system\n\nLinux\n\n### Operating system distribution and version\n\nFedora, CentOS, RHEL\n\n### Copier version\n\n9.14.3\n\n### Python version\n\n3.12.x,  3.13.11\n\n### Installation method\n\npip+pypi\n\n### Additional context\n\nuv installed also fails",
+      "extra": {
+        "pi_event_id": "72bcf6d1",
+        "pi_parent_id": "89841cf8"
+      }
+    },
+    {
+      "step_id": 2,
+      "timestamp": "2026-12-12T13:31:08.237Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Let me start by understanding the problem. The user is reporting that when `copier update` fails (e.g., killed before completion), temporary directories like `/tmp/copier._vcs.clone...` are not being cleaned up. This causes disk space issues in CI pipelines with many parallel subprojects.\n\nLet me first explore the codebase to understand how copier handles temporary directories and where the cleanup should happen.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-b0d58f92-bff2-4e31-8bbc-e1cf17d248f1",
+          "function_name": "bash",
+          "arguments": {
+            "command": "find /testbed -type f -name \"*.py\" | head -20"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-b0d58f92-bff2-4e31-8bbc-e1cf17d248f1",
+            "content": "/testbed/copier/user_data.py\n/testbed/copier/types.py\n/testbed/copier/tools.py\n/testbed/copier/_deprecation.py\n/testbed/copier/_jinja_ext.py\n/testbed/copier/_settings.py\n/testbed/copier/jinja_ext.py\n/testbed/copier/__main__.py\n/testbed/copier/__init__.py\n/testbed/copier/errors.py\n/testbed/copier/_subproject.py\n/testbed/copier/vcs.py\n/testbed/copier/_cli.py\n/testbed/copier/settings.py\n/testbed/copier/subproject.py\n/testbed/copier/_types.py\n/testbed/copier/_vcs.py\n/testbed/copier/cli.py\n/testbed/copier/main.py\n/testbed/copier/template.py",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 1942,
+        "completion_tokens": 126,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 84,
+          "pi_total_tokens": 2068
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "fc154819",
+        "pi_parent_id": "72bcf6d1",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082263-9fkSuULmDJxy0jeZkpYz",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 3,
+      "timestamp": "2026-12-12T13:31:12.118Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Let me look at the VCS-related files since the temp directories are named `copier._vcs.clone...`. The issue mentions these directories are not being deleted after a failed update.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-3891dbae-c074-47cf-a943-a08a3ae26c9e",
+          "function_name": "read",
+          "arguments": {
+            "path": "/testbed/copier/_vcs.py"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-3891dbae-c074-47cf-a943-a08a3ae26c9e",
+            "content": "\"\"\"Utilities related to VCS.\"\"\"\n\nfrom __future__ import annotations\n\nimport re\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\n\nGIT_USER_NAME = \"Copier\"\nGIT_USER_EMAIL = \"copier@copier\"\n\n\nclass _PathStr(str):\n    \"\"\"A string that represents a path.\"\"\"\n\n\ndef get_git(context_dir: OptStrOrPath = None) -> LocalCommand:\n    \"\"\"Gets `git` command, or fails if it's not available.\"\"\"\n    command = local[\"git\"].with_env(\n        GIT_AUTHOR_NAME=GIT_USER_NAME,\n        GIT_AUTHOR_EMAIL=GIT_USER_EMAIL,\n        GIT_COMMITTER_NAME=GIT_USER_NAME,\n        GIT_COMMITTER_EMAIL=GIT_USER_EMAIL,\n    )\n    if context_dir:\n        command = command[\"-C\", context_dir]\n    return command\n\n\ndef get_git_version() -> Version:\n    \"\"\"Get the installed git version.\"\"\"\n    git = get_git()\n\n    return Version(re.findall(r\"\\d+\\.\\d+(?:\\.\\d+)?\", git(\"version\"))[0])\n\n\nGIT_PREFIX = (\"git@\", \"git://\", \"git+\", \"https://github.com/\", \"https://gitlab.com/\")\nGIT_POSTFIX = \".git\"\nREPLACEMENTS = (\n    (re.compile(r\"^gh:/?(.*\\.git)$\"), r\"https://github.com/\\1\"),\n    (re.compile(r\"^gh:/?(.*)$\"), r\"https://github.com/\\1.git\"),\n    (re.compile(r\"^gl:/?(.*\\.git)$\"), r\"https://gitlab.com/\\1\"),\n    (re.compile(r\"^gl:/?(.*)$\"), r\"https://gitlab.com/\\1.git\"),\n)\n\n\ndef is_git_repo_root(path: StrOrPath) -> bool:\n    \"\"\"Indicate if a given path is a git repo root directory.\"\"\"\n    try:\n        return (\n            Path(\n                get_git()(\"-C\", path, \"rev-parse\", \"--show-toplevel\").strip()\n            ).resolve()\n            == Path(path).resolve()\n        )\n    except (OSError, ProcessExecutionError):\n        return False\n\n\ndef is_in_git_repo(path: StrOrPath) -> bool:\n    \"\"\"Indicate if a given path is in a git repo directory.\"\"\"\n    try:\n        get_git()(\"-C\", path, \"rev-parse\", \"--show-toplevel\")\n        return True\n    except (OSError, ProcessExecutionError):\n        return False\n\n\ndef is_git_shallow_repo(path: StrOrPath) -> bool:\n    \"\"\"Indicate if a given path is a git shallow repo directory.\"\"\"\n    try:\n        return (\n            get_git()(\"-C\", path, \"rev-parse\", \"--is-shallow-repository\").strip()\n            == \"true\"\n        )\n    except (OSError, ProcessExecutionError):\n        return False\n\n\ndef is_git_bundle(path: Path) -> bool:\n    \"\"\"Indicate if a path is a valid git bundle.\"\"\"\n    with suppress(OSError):\n        path = path.resolve()\n    with TemporaryDirectory(prefix=f\"{__name__}.is_git_bundle.\") as dirname:\n        with local.cwd(dirname):\n            get_git()(\"init\")\n            return bool(get_git()[\"bundle\", \"verify\", path] & TF)\n\n\ndef get_repo(url: str) -> str | None:\n    \"\"\"Transform `url` into a git-parseable origin URL.\n\n    Args:\n        url:\n            Valid examples:\n\n            - gh:copier-org/copier\n            - gl:copier-org/copier\n            - git@github.com:copier-org/copier.git\n            - git+https://mywebsiteisagitrepo.example.com/\n            - /local/path/to/git/repo\n            - /local/path/to/git/bundle/file.bundle\n            - ~/path/to/git/repo\n            - ~/path/to/git/repo.bundle\n    \"\"\"\n    for pattern, replacement in REPLACEMENTS:\n        url = re.sub(pattern, replacement, url)\n\n    if url.endswith(GIT_POSTFIX) or url.startswith(GIT_PREFIX):\n        if url.startswith(\"git+\"):\n            return url[4:]\n        if url.startswith(\"https://\") and not url.endswith(GIT_POSTFIX):\n            return \"\".join((url, GIT_POSTFIX))\n        return url\n\n    url_path = Path(url)\n    if url.startswith(\"~\"):\n        url_path = url_path.expanduser()\n\n    if is_git_repo_root(url_path) or is_git_bundle(url_path):\n        return _PathStr(url_path.as_posix())\n\n    return None\n\n\ndef get_latest_tag(url: str, use_prereleases: OptBool = False) -> str:\n    \"\"\"Get latest git tag, sorted by PEP 440.\n\n    Args:\n        url:\n            Git-parseable URL of the repo. As returned by\n            [get_repo][copier.vcs.get_repo].\n        use_prereleases:\n            If `False`, skip prerelease git tags.\n\n    Returns:\n        The latest git tag, or `HEAD` if no valid tags are found.\n    \"\"\"\n    # For local Git repos, `git ls-remote` requires an absolute path to work correctly,\n    # it behaves unexpectedly with some relative paths, especially with parent path\n    # traversal.\n    #\n    # See:\n    # - https://github.com/copier-org/copier/issues/2589\n    # - https://stackoverflow.com/q/59981939\n    if isinstance(url, _PathStr):\n        url = Path(url).resolve().as_posix()\n    git = get_git()\n    all_tags = (\n        tag.split(\"\\t\", 1)[1].removeprefix(\"refs/tags/\")\n        for tag in git(\"ls-remote\", \"--tags\", \"--refs\", url).splitlines()\n    )\n    all_tags = (tag for tag in all_tags if valid_version(tag))\n    if not use_prereleases:\n        all_tags = (tag for tag in all_tags if not version.parse(tag).is_prerelease)\n    sorted_tags = sorted(all_tags, key=version.parse, reverse=True)\n    try:\n        return str(sorted_tags[0])\n    except IndexError:\n        print(\n            colors.warn | \"No git tags found in template; using HEAD as ref\",\n            file=sys.stderr,\n        )\n        return \"HEAD\"\n\n\ndef clone(url: str, ref: str = \"HEAD\") -> str:\n    \"\"\"Clone repo into some temporary destination.\n\n    Includes dirty changes for local templates by copying into a temp\n    directory and applying a wip commit there.\n\n    Args:\n        url:\n            Git-parseable URL of the repo. As returned by\n            [get_repo][copier.vcs.get_repo].\n        ref:\n            Reference to checkout. For Git repos, defaults to `HEAD`.\n    \"\"\"\n    git = get_git()\n    git_version = get_git_version()\n    location = mkdtemp(prefix=f\"{__name__}.clone.\")\n    _clone = git[\"clone\", \"--no-checkout\", url, location]\n    # Faster clones if possible\n    if git_version >= Version(\"2.27\"):\n        if url_match := re.match(\"(file://)?(.*)\", url):\n            file_url = url_match.groups()[-1]\n        else:\n            file_url = url\n        if is_git_shallow_repo(file_url):\n            warn(\n                f\"The repository '{url}' is a shallow clone, this might lead to unexpected \"\n                \"failure or unusually high resource consumption.\",\n                ShallowCloneWarning,\n            )\n        else:\n            _clone = _clone[\"--filter=blob:none\"]\n    _clone()\n    # Include dirty changes if checking out a local HEAD\n    url_abspath = Path(url).absolute()\n    if ref == \"HEAD\" and url_abspath.is_dir():\n        is_dirty = False\n        with local.cwd(url):\n            is_dirty = bool(git(\"status\", \"--porcelain\").strip())\n        if is_dirty:\n            with local.cwd(location):\n                git(\"--git-dir=.git\", f\"--work-tree={url_abspath}\", \"add\", \"-A\")\n                git(\n                    \"--git-dir=.git\",\n                    f\"--work-tree={url_abspath}\",\n                    \"commit\",\n                    \"-m\",\n                    \"Copier automated commit for draft changes\",\n                    \"--no-verify\",\n                    \"--no-gpg-sign\",\n                )\n                warn(\n                    \"Dirty template changes included automatically.\",\n                    DirtyLocalWarning,\n                )\n\n    with local.cwd(location):\n        ## The `git checkout -f <ref>` command doesn't works when repo is local, dirty\n        ## and core.fsmonitor is enabled\n        ## ref: https://github.com/copier-org/copier/issues/1887\n        git(\"-c\", \"core.fsmonitor=false\", \"checkout\", \"-f\", ref)\n        git(\"submodule\", \"update\", \"--checkout\", \"--init\", \"--recursive\", \"--force\")\n\n    return location\n\n\ndef valid_version(version_: str) -> bool:\n    \"\"\"Tell if a string is a valid [PEP 440][] version specifier.\n\n    [PEP 440]: https://peps.python.org/pep-0440/\n    \"\"\"\n    try:\n        version.parse(version_)\n    except InvalidVersion:\n        return False\n    return True",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 2267,
+        "completion_tokens": 72,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 38,
+          "pi_total_tokens": 2339
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "f5c4a5ef",
+        "pi_parent_id": "eda38469",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082269-HRryUAvzjYe7wC8wr2VB",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 4,
+      "timestamp": "2026-12-12T13:31:17.259Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "I see the `clone` function uses `mkdtemp(prefix=f\"{__name__}.clone.\")` to create a temporary directory, but it doesn't clean it up automatically. The caller is responsible for cleaning up the temporary directory.\n\nLet me look at how this `clone` function is used and where the cleanup should happen.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-604f1336-11e0-4602-8a49-5112240b93fd",
+          "function_name": "bash",
+          "arguments": {
+            "command": "grep -r \"clone\" /testbed/copier --include=\"*.py\" | grep -v \"__pycache__\" | grep -v \".pyc\" | head -40"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-604f1336-11e0-4602-8a49-5112240b93fd",
+            "content": "/testbed/copier/errors.py:    \"\"\"The template repository is a shallow clone.\"\"\"\n/testbed/copier/_vcs.py:def clone(url: str, ref: str = \"HEAD\") -> str:\n/testbed/copier/_vcs.py:    location = mkdtemp(prefix=f\"{__name__}.clone.\")\n/testbed/copier/_vcs.py:    _clone = git[\"clone\", \"--no-checkout\", url, location]\n/testbed/copier/_vcs.py:    # Faster clones if possible\n/testbed/copier/_vcs.py:                f\"The repository '{url}' is a shallow clone, this might lead to unexpected \"\n/testbed/copier/_vcs.py:            _clone = _clone[\"--filter=blob:none\"]\n/testbed/copier/_vcs.py:    _clone()\n/testbed/copier/_template.py:from ._vcs import clone, get_git, get_latest_tag, get_repo\n/testbed/copier/_template.py:        if temp_clone := self._temp_clone():\n/testbed/copier/_template.py:                    temp_clone,\n/testbed/copier/_template.py:                    temp_clone,\n/testbed/copier/_template.py:    def _temp_clone(self) -> Path | None:\n/testbed/copier/_template.py:        \"\"\"Get the path to the temporary clone of the template.\n/testbed/copier/_template.py:        If the template hasn't yet been cloned, or if it was a local template,\n/testbed/copier/_template.py:        then there's no temporary clone and this will return `None`.\n/testbed/copier/_template.py:        if (clone_path := self.local_abspath) != original_path:\n/testbed/copier/_template.py:            return clone_path\n/testbed/copier/_template.py:        This may clone it if `url` points to a VCS-tracked template.\n/testbed/copier/_template.py:                clone(\n/testbed/copier/_main.py:        It points to the cloned template local abspath + the rendered subdir, if any.",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 4485,
+        "completion_tokens": 131,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 67,
+          "pi_total_tokens": 4616
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "e8acd799",
+        "pi_parent_id": "ae4bfd6b",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082273-jbaxlm5qfFLHrM5WuHKq",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 5,
+      "timestamp": "2026-12-12T13:31:19.374Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Let me look at the `_template.py` file to understand how the clone is used and where cleanup should happen.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-63660d2c-4e8f-470a-8865-553cdf2ed8a2",
+          "function_name": "read",
+          "arguments": {
+            "path": "/testbed/copier/_template.py"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-63660d2c-4e8f-470a-8865-553cdf2ed8a2",
+            "content": "\"\"\"Tools related to template management.\"\"\"\n\nfrom __future__ import annotations\n\nimport re\nimport sys\nfrom collections import ChainMap, defaultdict\nfrom collections.abc import Mapping, Sequence\nfrom contextlib import suppress\nfrom dataclasses import field\nfrom functools import cached_property\nfrom pathlib import Path, PurePosixPath\nfrom shutil import rmtree\nfrom typing import Any, Literal\nfrom warnings import warn\n\nimport dunamai\nimport packaging.version\nimport yaml\nfrom funcy import lflatten\nfrom packaging.version import Version, parse\nfrom plumbum.commands.processes import ProcessExecutionError\nfrom plumbum.machines import local\nfrom pydantic.dataclasses import dataclass\n\nfrom ._tools import copier_version, handle_remove_readonly\nfrom ._types import AnyByStrDict, VCSTypes\nfrom ._vcs import clone, get_git, get_latest_tag, get_repo\nfrom .errors import (\n    InvalidConfigFileError,\n    MultipleConfigFilesError,\n    OldTemplateWarning,\n    UnknownCopierVersionWarning,\n    UnsupportedVersionError,\n)\n\n# Default list of files in the template to exclude from the rendered project\nDEFAULT_EXCLUDE: tuple[str, ...] = (\n    \"copier.yaml\",\n    \"copier.yml\",\n    \"~*\",\n    \"*.py[co]\",\n    \"__pycache__\",\n    \".git\",\n    \".DS_Store\",\n    \".svn\",\n)\n\nDEFAULT_TEMPLATES_SUFFIX = \".jinja\"\n\n\ndef filter_config(data: AnyByStrDict) -> tuple[AnyByStrDict, AnyByStrDict]:\n    \"\"\"Separates config and questions data.\"\"\"\n    config_data: AnyByStrDict = {}\n    questions_data = {}\n    for k, v in data.items():\n        if k.startswith(\"_\"):\n            config_data[k[1:]] = v\n        else:\n            # Transform simplified questions format into complex\n            if not isinstance(v, dict):\n                v = {\"default\": v}\n            questions_data[k] = v\n    return config_data, questions_data\n\n\ndef load_template_config(conf_path: Path, quiet: bool = False) -> AnyByStrDict:\n    \"\"\"Load the `copier.yml` file.\n\n    This is like a simple YAML load, but applying all specific quirks needed\n    for [the `copier.yml` file][the-copieryml-file].\n\n    For example, it supports the `!include` tag with glob includes, and\n    merges multiple sections.\n\n    Params:\n        conf_path: The path to the `copier.yml` file.\n        quiet: Used to configure the exception.\n\n    Raises:\n        InvalidConfigFileError: When the file is formatted badly.\n    \"\"\"\n\n    class _Loader(yaml.FullLoader):\n        \"\"\"Intermediate class to avoid monkey-patching main loader.\"\"\"\n\n    def _include(loader: yaml.Loader, node: yaml.Node) -> Any:\n        if not isinstance(node, yaml.ScalarNode):\n            raise ValueError(f\"Unsupported YAML node: {node!r}\")\n        include_file = str(loader.construct_scalar(node))\n        if PurePosixPath(include_file).is_absolute():\n            raise ValueError(\"YAML include file path must be a relative path\")\n        return [\n            lflatten(\n                filter(None, yaml.load_all(path.read_bytes(), Loader=type(loader)))\n            )\n            for path in conf_path.parent.glob(include_file)\n        ]\n\n    _Loader.add_constructor(\"!include\", _include)\n\n    with conf_path.open(\"rb\") as f:\n        try:\n            flattened_result = lflatten(filter(None, yaml.load_all(f, Loader=_Loader)))\n        except yaml.parser.ParserError as e:\n            raise InvalidConfigFileError(conf_path, quiet) from e\n\n    merged_options = defaultdict(list)\n    for option in (\n        \"_exclude\",\n        \"_jinja_extensions\",\n        \"_secret_questions\",\n        \"_skip_if_exists\",\n    ):\n        for result in flattened_result:\n            if option in result:\n                merged_options[option].extend(result[option])\n\n    return dict(ChainMap(dict(merged_options), *reversed(flattened_result)))\n\n\ndef verify_copier_version(version_str: str) -> None:\n    \"\"\"Raise an error if the current Copier version is less than the given version.\n\n    Args:\n        version_str:\n            Minimal copier version for the template.\n    \"\"\"\n    installed_version = copier_version()\n\n    # Disable check when running copier as editable installation\n    if installed_version == Version(\"0.0.0\"):\n        warn(\n            \"Cannot check Copier version constraint.\",\n            UnknownCopierVersionWarning,\n        )\n        return\n    parsed_min = Version(version_str)\n    if installed_version < parsed_min:\n        raise UnsupportedVersionError(\n            f\"This template requires Copier version >= {version_str}, \"\n            f\"while your version of Copier is {installed_version}.\"\n        )\n    if installed_version.major > parsed_min.major:\n        warn(\n            f\"This template was designed for Copier {version_str}, \"\n            f\"but your version of Copier is {installed_version}. \"\n            f\"You could find some incompatibilities.\",\n            OldTemplateWarning,\n        )\n\n\n@dataclass\nclass Task:\n    \"\"\"Object that represents a task to execute.\n\n    Attributes:\n        cmd:\n            Command to execute.\n\n        extra_vars:\n            Additional variables for the task.\n            Will be available as Jinja variables for rendering of `cmd`, `condition`\n            and `working_directory` and as environment variables while the task is\n            running.\n            As Jinja variables they will be prefixed by an underscore, while as\n            environment variables they will be upper cased.\n\n        condition:\n            The condition when a conditional task runs.\n\n        working_directory:\n            The directory from inside where to execute the task.\n            If `None`, the project directory will be used.\n    \"\"\"\n\n    cmd: str | Sequence[str]\n    extra_vars: dict[str, Any] = field(default_factory=dict)\n    condition: str | bool = True\n    working_directory: Path = Path()\n\n\n@dataclass\nclass Template:\n    \"\"\"Object that represents a template and its current state.\n\n    See [configuring a template][configuring-a-template].\n\n    Attributes:\n        url:\n            Absolute origin that points to the template.\n\n            It can be:\n\n            - A local path.\n            - A Git url. Note: if something fails, prefix the URL with `git+`.\n\n        ref:\n            The tag to checkout in the template.\n\n            Only used if `url` points to a VCS-tracked template.\n\n            If `None`, then it will checkout the latest tag, sorted by PEP440.\n            Otherwise it will checkout the reference used here.\n\n            Usually it should be a tag, or `None`.\n\n        use_prereleases:\n            When `True`, the template's *latest* release will consider prereleases.\n\n            Only used if:\n\n            - `url` points to a VCS-tracked template\n            - `ref` is `None`.\n\n            Helpful if you want to test templates before doing a proper release, but you\n            need some features that require a proper PEP440 version identifier.\n    \"\"\"\n\n    url: str\n    ref: str | None = None\n    use_prereleases: bool = False\n\n    def _cleanup(self) -> None:\n        if temp_clone := self._temp_clone():\n            if sys.version_info >= (3, 12):\n                rmtree(\n                    temp_clone,\n                    ignore_errors=False,\n                    onexc=handle_remove_readonly,\n                )\n            else:\n                rmtree(\n                    temp_clone,\n                    ignore_errors=False,\n                    onerror=handle_remove_readonly,\n                )\n\n    def _temp_clone(self) -> Path | None:\n        \"\"\"Get the path to the temporary clone of the template.\n\n        If the template hasn't yet been cloned, or if it was a local template,\n        then there's no temporary clone and this will return `None`.\n        \"\"\"\n        if \"local_abspath\" not in self.__dict__:\n            return None\n        original_path = Path(self.url).expanduser()\n        with suppress(OSError):  # triggered for URLs on Windows\n            original_path = original_path.resolve()\n        if (clone_path := self.local_abspath) != original_path:\n            return clone_path\n        return None\n\n    @cached_property\n    def _raw_config(self) -> AnyByStrDict:\n        \"\"\"Get template configuration, raw.\n\n        It reads [the `copier.yml` file][the-copieryml-file].\n        \"\"\"\n        conf_paths = [\n            p\n            for p in self.local_abspath.glob(\"copier.*\")\n            if p.is_file() and re.match(r\"\\.ya?ml\", p.suffix, re.I)\n        ]\n        if len(conf_paths) > 1:\n            raise MultipleConfigFilesError(conf_paths)\n        elif len(conf_paths) == 1:\n            return load_template_config(conf_paths[0])\n        return {}\n\n    @cached_property\n    def answers_relpath(self) -> Path:\n        \"\"\"Get the answers file relative path, as specified in the template.\n\n        If not specified, returns the default `.copier-answers.yml`.\n\n        See [answers_file][].\n        \"\"\"\n        result = Path(self.config_data.get(\"answers_file\", \".copier-answers.yml\"))\n        assert not result.is_absolute()\n        return result\n\n    @cached_property\n    def commit(self) -> str | None:\n        \"\"\"If the template is VCS-tracked, get its commit description.\"\"\"\n        if self.vcs == \"git\":\n            with local.cwd(self.local_abspath):\n                return get_git()(\"describe\", \"--tags\", \"--always\").strip()\n        return None\n\n    @cached_property\n    def commit_hash(self) -> str | None:\n        \"\"\"If the template is VCS-tracked, get its commit full hash.\"\"\"\n        if self.vcs == \"git\":\n            return get_git()(\"-C\", self.local_abspath, \"rev-parse\", \"HEAD\").strip()\n        return None\n\n    @cached_property\n    def config_data(self) -> AnyByStrDict:\n        \"\"\"Get config from the template.\n\n        It reads [the `copier.yml` file][the-copieryml-file] to get its\n        [settings][available-settings].\n        \"\"\"\n        result = filter_config(self._raw_config)[0]\n        with suppress(KeyError):\n            verify_copier_version(result[\"min_copier_version\"])\n        return result\n\n    @cached_property\n    def envops(self) -> Mapping[str, Any]:\n        \"\"\"Get the Jinja configuration specified in the template, or default values.\n\n        See [envops][].\n        \"\"\"\n        result = self.config_data.get(\"envops\", {})\n        # NOTE: we want to keep trailing newlines in templates as this is what a\n        #       user will most likely expects as a default.\n        #       See https://github.com/copier-org/copier/issues/464\n        result.setdefault(\"keep_trailing_newline\", True)\n        return result\n\n    @cached_property\n    def exclude(self) -> tuple[str, ...]:\n        \"\"\"Get exclusions specified in the template, or default ones.\n\n        See [exclude][].\n        \"\"\"\n        return tuple(\n            self.config_data.get(\n                \"exclude\",\n                DEFAULT_EXCLUDE if Path(self.subdirectory) == Path() else [],\n            )\n        )\n\n    @cached_property\n    def external_data(self) -> dict[str, str]:\n        \"\"\"Get external data files specified in the template.\n\n        See [external_data][].\n        \"\"\"\n        return self.config_data.get(\"external_data\", {})\n\n    @cached_property\n    def jinja_extensions(self) -> tuple[str, ...]:\n        \"\"\"Get Jinja2 extensions specified in the template, or `()`.\n\n        See [jinja_extensions][].\n        \"\"\"\n        return tuple(self.config_data.get(\"jinja_extensions\", ()))\n\n    @cached_property\n    def message_after_copy(self) -> str:\n        \"\"\"Get message to print after copy action specified in the template.\"\"\"\n        return self.config_data.get(\"message_after_copy\", \"\")\n\n    @cached_property\n    def message_after_update(self) -> str:\n        \"\"\"Get message to print after update action specified in the template.\"\"\"\n        return self.config_data.get(\"message_after_update\", \"\")\n\n    @cached_property\n    def message_before_copy(self) -> str:\n        \"\"\"Get message to print before copy action specified in the template.\"\"\"\n        return self.config_data.get(\"message_before_copy\", \"\")\n\n    @cached_property\n    def message_before_update(self) -> str:\n        \"\"\"Get message to print before update action specified in the template.\"\"\"\n        return self.config_data.get(\"message_before_update\", \"\")\n\n    @cached_property\n    def metadata(self) -> AnyByStrDict:\n        \"\"\"Get template metadata.\n\n        This data, if any, should be saved in the answers file to be able to\n        restore the template to this same state.\n        \"\"\"\n        result: AnyByStrDict = {\"_src_path\": self.url}\n        if self.commit:\n            result[\"_commit\"] = self.commit\n        return result\n\n    def migration_tasks(\n        self, stage: Literal[\"before\", \"after\"], from_template: Template\n    ) -> Sequence[Task]:\n        \"\"\"Get migration objects that match current version spec.\n\n        Versions are compared using PEP 440.\n\n        See [migrations][].\n\n        Args:\n            stage: A valid stage name to find tasks for.\n            from_template: Original template, from which we are migrating.\n        \"\"\"\n        result: list[Task] = []\n        if not (self.version and from_template.version):\n            return []\n        extra_vars: dict[str, Any] = {\n            \"stage\": stage,\n            \"version_from\": from_template.commit,\n            \"version_to\": self.commit,\n            \"version_pep440_from\": from_template.version,\n            \"version_pep440_to\": self.version,\n        }\n        migration: dict[str, Any]\n        for migration in self._raw_config.get(\"_migrations\", []):\n            if any(key in migration for key in (\"before\", \"after\")):\n                # Legacy configuration format\n                warn(\n                    \"This migration configuration is deprecated. Please switch to the new format.\",\n                    category=DeprecationWarning,\n                )\n                current = parse(migration[\"version\"])\n                if self.version >= current > from_template.version:\n                    extra_vars = {\n                        **extra_vars,\n                        \"version_current\": migration[\"version\"],\n                        \"version_pep440_current\": current,\n                    }\n                    result.extend(\n                        Task(cmd=cmd, extra_vars=extra_vars)\n                        for cmd in migration.get(stage, [])\n                    )\n            else:\n                # New configuration format\n                v_start = self.envops.get(\"variable_start_string\", \"{{\")\n                v_end = self.envops.get(\"variable_end_string\", \"}}\")\n                default_condition = f'{v_start} _stage == \"after\" {v_end}'\n                if isinstance(migration, (str, list)):\n                    result.append(\n                        Task(\n                            cmd=migration,\n                            extra_vars=extra_vars,\n                            condition=default_condition,\n                        )\n                    )\n                else:\n                    condition = migration.get(\"when\", default_condition)\n                    working_directory = Path(migration.get(\"working_directory\", \".\"))\n                    if \"version\" in migration:\n                        current = parse(migration[\"version\"])\n                        if not (self.version >= current > from_template.version):\n                            continue\n                        extra_vars = {\n                            **extra_vars,\n                            \"version_current\": migration[\"version\"],\n                            \"version_pep440_current\": current,\n                        }\n                    result.append(\n                        Task(\n                            cmd=migration[\"command\"],\n                            extra_vars=extra_vars,\n                            condition=condition,\n                            working_directory=working_directory,\n                        )\n                    )\n\n        return result\n\n    @cached_property\n    def min_copier_version(self) -> Version | None:\n        \"\"\"Get minimal copier version for the template and validates it.\n\n        See [min_copier_version][].\n        \"\"\"\n        try:\n            return Version(self.config_data[\"min_copier_version\"])\n        except KeyError:\n            return None\n\n    @cached_property\n    def questions_data(self) -> AnyByStrDict:\n        \"\"\"Get questions from the template.\n\n        See [questions][].\n        \"\"\"\n        result = filter_config(self._raw_config)[1]\n        for key in set(self.config_data.get(\"secret_questions\", [])):\n            if key in result:\n                result[key][\"secret\"] = True\n        return result\n\n    @cached_property\n    def secret_questions(self) -> set[str]:\n        \"\"\"Get names of secret questions from the template.\n\n        These questions shouldn't be saved into the answers file.\n        \"\"\"\n        result = set(self.config_data.get(\"secret_questions\", []))\n        for key, value in self.questions_data.items():\n            if value.get(\"secret\"):\n                result.add(key)\n        return result\n\n    @cached_property\n    def skip_if_exists(self) -> Sequence[str]:\n        \"\"\"Get skip patterns from the template.\n\n        These files will never be rewritten when rendering the template.\n\n        See [skip_if_exists][].\n        \"\"\"\n        return self.config_data.get(\"skip_if_exists\", ())\n\n    @cached_property\n    def subdirectory(self) -> str:\n        \"\"\"Get the subdirectory as specified in the template.\n\n        The subdirectory points to the real template code, allowing the\n        templater to separate it from other template assets, such as docs,\n        tests, etc.\n\n        See [subdirectory][].\n        \"\"\"\n        return self.config_data.get(\"subdirectory\", \"\")\n\n    @cached_property\n    def tasks(self) -> Sequence[Task]:\n        \"\"\"Get tasks defined in the template.\n\n        See [tasks][].\n        \"\"\"\n        extra_vars = {\"stage\": \"task\"}\n        tasks = []\n        for task in self.config_data.get(\"tasks\", []):\n            if isinstance(task, dict):\n                tasks.append(\n                    Task(\n                        cmd=task[\"command\"],\n                        extra_vars=extra_vars,\n                        condition=task.get(\"when\", \"true\"),\n                        working_directory=Path(task.get(\"working_directory\", \".\")),\n                    )\n                )\n            else:\n                tasks.append(Task(cmd=task, extra_vars=extra_vars))\n        return tasks\n\n    @cached_property\n    def templates_suffix(self) -> str:\n        \"\"\"Get the suffix defined for templates.\n\n        By default: `.jinja`.\n\n        See [templates_suffix][].\n        \"\"\"\n        result = self.config_data.get(\"templates_suffix\")\n        if result is None:\n            return DEFAULT_TEMPLATES_SUFFIX\n        return result\n\n    @cached_property\n    def preserve_symlinks(self) -> bool:\n        \"\"\"Know if Copier should preserve symlinks when rendering the template.\n\n        See [preserve_symlinks][].\n        \"\"\"\n        return bool(self.config_data.get(\"preserve_symlinks\", False))\n\n    @cached_property\n    def local_abspath(self) -> Path:\n        \"\"\"Get the absolute path to the template on disk.\n\n        This may clone it if `url` points to a VCS-tracked template.\n        Dirty changes for local VCS-tracked templates will be copied.\n        \"\"\"\n        result = Path(self.url)\n        if self.vcs == \"git\":\n            result = Path(\n                clone(\n                    self.url_expanded,\n                    self.ref or get_latest_tag(self.url_expanded, self.use_prereleases),\n                )\n            )\n        if not result.is_dir():\n            raise ValueError(\"Local template must be a directory.\")\n        with suppress(OSError):\n            result = result.resolve()\n        return result\n\n    @cached_property\n    def git_index_modes(self) -> Mapping[PurePosixPath, int]:\n        \"\"\"Read file modes from the template's git index.\n\n        This returns the mode bits for every tracked file as recorded in\n        git's index, keyed by POSIX path relative to\n        :attr:`local_abspath`. Git always records executable-bit\n        information in the index (as mode ``100755``/``100644``), even\n        on filesystems where the bit can't be represented on disk \u2014 most\n        notably Windows, where ``os.stat().st_mode`` never reports\n        ``S_IXUSR``/``S_IXGRP``/``S_IXOTH`` for regular files.\n\n        Callers that want to know the template's *intended* file mode\n        (as committed by the template author) should consult this\n        mapping before falling back to ``Path.stat().st_mode``.\n\n        Returns an empty mapping when the template is not a git\n        checkout, when git is unavailable, or when git fails for any\n        other reason \u2014 callers must be ready to fall back.\n        \"\"\"\n        if self.vcs != \"git\":\n            return {}\n        try:\n            git = get_git(context_dir=self.local_abspath)\n            # TODO: simplify with ``--format`` once the minimum git\n            # version is raised to 2.38+ (--format cannot be combined\n            # with --stage; see git-ls-files(1)).\n            raw = git(\"ls-files\", \"--stage\").strip()\n        except (OSError, ProcessExecutionError):\n            return {}\n        modes: dict[PurePosixPath, int] = {}\n        for line in raw.splitlines():\n            # Format: \"<mode> <sha> <stage>\\t<path>\"\n            if \"\\t\" not in line:\n                continue\n            meta, path = line.split(\"\\t\", 1)\n            mode_str = meta.split(\" \", 1)[0]\n            modes[PurePosixPath(path)] = int(mode_str, 8)\n        return modes\n\n    @cached_property\n    def url_expanded(self) -> str:\n        \"\"\"Get usable URL.\n\n        `url` can be specified in shortcut\n        format, which wouldn't be understood by the underlying VCS system. This\n        property returns the expanded version, which should work properly.\n        \"\"\"\n        return get_repo(self.url) or self.url\n\n    @cached_property\n    def version(self) -> Version | None:\n        \"\"\"PEP440-compliant version object.\"\"\"\n        if self.vcs != \"git\" or not self.commit:\n            return None\n        try:\n            with local.cwd(self.local_abspath):\n                # Leverage dunamai by default; usually it gets best results.\n                # `dunamai.Version.from_git` needs `Pattern.DefaultUnprefixed`\n                # to be PEP440 compliant on version reading\n                return Version(\n                    dunamai.Version.from_git(\n                        pattern=dunamai.Pattern.DefaultUnprefixed\n                    ).serialize(style=dunamai.Style.Pep440)\n                )\n        except ValueError:\n            # A fully descriptive commit can be easily detected converted into a\n            # PEP440 version, because it has the format \"<tag>-<count>-g<hash>\"\n            if re.match(r\"^.+-\\d+-g\\w+$\", self.commit):\n                base, count, git_hash = self.commit.rsplit(\"-\", 2)\n                return Version(f\"{base}.post{count}+{git_hash}\")\n        # If we get here, the commit string is a tag\n        try:\n            return Version(self.commit)\n        except packaging.version.InvalidVersion:\n            # appears to not be a version\n            return None\n\n    @cached_property\n    def vcs(self) -> VCSTypes | None:\n        \"\"\"Get VCS system used by the template, if any.\"\"\"\n        if get_repo(self.url):\n            return \"git\"\n        return None",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 5110,
+        "completion_tokens": 56,
+        "cached_tokens": 4384,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 23,
+          "pi_total_tokens": 5166
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "9823507d",
+        "pi_parent_id": "fa6fa01b",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082278-WjniOrqbLbE1dManjHkN",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 6,
+      "timestamp": "2026-12-12T13:31:26.914Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Now I understand the issue better. The `Template` class has a `_cleanup` method that cleans up the temporary clone, but it's never called automatically. The `local_abspath` property creates the temporary clone using `mkdtemp` which is never cleaned up if the process is killed or fails.\n\nLet me see where the `Template` class is used and where `_cleanup` should be called.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-333c6682-2da9-45b1-b210-9242e287a167",
+          "function_name": "bash",
+          "arguments": {
+            "command": "grep -r \"_cleanup\\|_temp_clone\\|local_abspath\" /testbed/copier --include=\"*.py\" | grep -v \"__pycache__\" | head -40"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-333c6682-2da9-45b1-b210-9242e287a167",
+            "content": "/testbed/copier/_subproject.py:        local_abspath:\n/testbed/copier/_subproject.py:    local_abspath: AbsolutePath\n/testbed/copier/_subproject.py:    _cleanup_hooks: list[Callable[[], None]] = field(default_factory=list, init=False)\n/testbed/copier/_subproject.py:            with local.cwd(self.local_abspath):\n/testbed/copier/_subproject.py:                    get_git()(\"status\", self.local_abspath, \"--porcelain\").strip()\n/testbed/copier/_subproject.py:    def _cleanup(self) -> None:\n/testbed/copier/_subproject.py:        for method in self._cleanup_hooks:\n/testbed/copier/_subproject.py:            return load_answersfile_data(self.local_abspath, self.answers_relpath)\n/testbed/copier/_subproject.py:            self._cleanup_hooks.append(result._cleanup)\n/testbed/copier/_subproject.py:        if is_in_git_repo(self.local_abspath):\n/testbed/copier/_template.py:    def _cleanup(self) -> None:\n/testbed/copier/_template.py:        if temp_clone := self._temp_clone():\n/testbed/copier/_template.py:    def _temp_clone(self) -> Path | None:\n/testbed/copier/_template.py:        if \"local_abspath\" not in self.__dict__:\n/testbed/copier/_template.py:        if (clone_path := self.local_abspath) != original_path:\n/testbed/copier/_template.py:            for p in self.local_abspath.glob(\"copier.*\")\n/testbed/copier/_template.py:            with local.cwd(self.local_abspath):\n/testbed/copier/_template.py:            return get_git()(\"-C\", self.local_abspath, \"rev-parse\", \"HEAD\").strip()\n/testbed/copier/_template.py:    def local_abspath(self) -> Path:\n/testbed/copier/_template.py:        :attr:`local_abspath`. Git always records executable-bit\n/testbed/copier/_template.py:            git = get_git(context_dir=self.local_abspath)\n/testbed/copier/_template.py:            with local.cwd(self.local_abspath):\n/testbed/copier/_main.py:    _cleanup_hooks: list[Callable[[], None]] = field(default_factory=list, init=False)\n/testbed/copier/_main.py:                self._cleanup()\n/testbed/copier/_main.py:        self._cleanup()\n/testbed/copier/_main.py:    def _cleanup(self) -> None:\n/testbed/copier/_main.py:        for method in self._cleanup_hooks:\n/testbed/copier/_main.py:                    .is_relative_to(self.subproject.local_abspath)\n/testbed/copier/_main.py:                self.subproject.local_abspath\n/testbed/copier/_main.py:                \"src_path\": lambda: PurePath(self.template.local_abspath),\n/testbed/copier/_main.py:            _folder_name=self.subproject.local_abspath.name,\n/testbed/copier/_main.py:        dst_abspath = Path(self.subproject.local_abspath, dst_relpath)\n/testbed/copier/_main.py:        paths = [str(self.template.local_abspath)]\n/testbed/copier/_main.py:                    self.template.local_abspath\n/testbed/copier/_main.py:            src_relpath = Path(src_abspath).relative_to(self.template.local_abspath)\n/testbed/copier/_main.py:        src_abspath = self.template.local_abspath / src_relpath\n/testbed/copier/_main.py:        dst_abspath = self.subproject.local_abspath / dst_relpath\n/testbed/copier/_main.py:        subproject_root = self.subproject.local_abspath\n/testbed/copier/_main.py:        src_abspath = self.template.local_abspath / src_relpath\n/testbed/copier/_main.py:            dst_abspath = self.subproject.local_abspath / dst_relpath",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 10237,
+        "completion_tokens": 155,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 87,
+          "pi_total_tokens": 10392
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "7e1eee77",
+        "pi_parent_id": "8d7fe895",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082280-EKABTy17SK5pO7401xwr",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 7,
+      "timestamp": "2026-12-12T13:31:31.121Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Let me look at `_main.py` to understand how cleanup is handled and where the template's `_cleanup` should be called.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-d34323e5-945c-4316-9d75-2528c4b2bb2f",
+          "function_name": "read",
+          "arguments": {
+            "path": "/testbed/copier/_main.py"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-d34323e5-945c-4316-9d75-2528c4b2bb2f",
+            "content": "\"\"\"Main functions and classes, used to generate or update projects.\"\"\"\n\nfrom __future__ import annotations\n\nimport os\nimport platform\nimport stat\nimport subprocess\nimport sys\nimport warnings\nfrom collections.abc import Callable, Iterable, Mapping, Sequence\nfrom contextlib import suppress\nfrom contextvars import ContextVar\nfrom dataclasses import field, replace\nfrom filecmp import dircmp\nfrom functools import cached_property, partial, wraps\nfrom itertools import chain\nfrom pathlib import Path, PurePath, PurePosixPath, PureWindowsPath\nfrom shutil import rmtree\nfrom tempfile import TemporaryDirectory\nfrom types import TracebackType\nfrom typing import (\n    Any,\n    Final,\n    Literal,\n    ParamSpec,\n    TypeVar,\n    get_args,\n    overload,\n)\nfrom unicodedata import normalize\n\nfrom jinja2.loaders import FileSystemLoader\nfrom jinja2.sandbox import SandboxedEnvironment\nfrom jinja2.utils import import_string\nfrom packaging.version import Version\nfrom pathspec import PathSpec, __version__ as pathspec_version\nfrom plumbum import ProcessExecutionError, colors\nfrom plumbum.machines import local\nfrom pydantic import ConfigDict, PositiveInt\nfrom pydantic.dataclasses import dataclass\nfrom pydantic_core import to_jsonable_python\nfrom questionary import confirm, unsafe_prompt\n\nfrom ._jinja_ext import YieldExtension, get_yield_context\nfrom ._settings import Settings, SettingsModel, is_trusted_repository\nfrom ._subproject import Subproject\nfrom ._template import Task, Template\nfrom ._tools import (\n    OS,\n    Style,\n    cast_to_bool,\n    escape_git_path,\n    normalize_git_path,\n    printf,\n    scantree,\n    set_git_alternates,\n)\nfrom ._types import (\n    MISSING,\n    AnyByStrDict,\n    AnyByStrMutableMapping,\n    JSONSerializable,\n    LazyDict,\n    Operation,\n    Phase,\n    RelativePath,\n    VcsRef,\n)\nfrom ._user_data import AnswersMap, Question, load_answersfile_data\nfrom ._vcs import get_git\nfrom .errors import (\n    ConfigFileError,\n    CopierAnswersInterrupt,\n    ExtensionNotFoundError,\n    ForbiddenPathError,\n    InteractiveSessionError,\n    TaskError,\n    UnsafeTemplateError,\n    UserMessageError,\n    YieldTagInFileError,\n)\n\n_T = TypeVar(\"_T\")\n_P = ParamSpec(\"_P\")\n\n_operation: ContextVar[Operation] = ContextVar(\"_operation\")\n_pathspec_pattern: Final = (\n    \"gitignore\" if Version(pathspec_version) >= Version(\"1.0.0\") else \"gitwildmatch\"\n)\n\n\ndef as_operation(value: Operation) -> Callable[[Callable[_P, _T]], Callable[_P, _T]]:\n    \"\"\"Decorator to set the current operation context, if not defined already.\n\n    This value is used to template specific configuration options.\n    \"\"\"\n\n    def _decorator(func: Callable[_P, _T]) -> Callable[_P, _T]:\n        @wraps(func)\n        def _wrapper(*args: _P.args, **kwargs: _P.kwargs) -> _T:\n            token = _operation.set(_operation.get(value))\n            try:\n                return func(*args, **kwargs)\n            finally:\n                _operation.reset(token)\n\n        return _wrapper\n\n    return _decorator\n\n\n@dataclass(config=ConfigDict(extra=\"forbid\"))\nclass Worker:\n    \"\"\"Copier process state manager.\n\n    This class represents the state of a copier work, and contains methods to\n    actually produce the desired work.\n\n    To use it properly, use it as a context manager and fill all dataclass fields.\n\n    Then, execute one of its main methods, which are prefixed with `run_`:\n\n    -   [run_copy][copier.run_copy] to copy a subproject.\n    -   [run_recopy][copier.run_recopy] to recopy a subproject.\n    -   [run_update][copier.run_update] to update a subproject.\n\n    Example:\n        ```python\n        with Worker(\n            src_path=\"https://github.com/copier-org/autopretty.git\", \"output\"\n        ) as worker:\n            worker.run_copy()\n        ```\n\n    Attributes:\n        src_path:\n            String that can be resolved to a template path, be it local or remote.\n\n            See [copier.vcs.get_repo][].\n\n            If it is `None`, then it means that you are\n            [updating a project][updating-a-project], and the original\n            `src_path` will be obtained from\n            [the answers file][the-copier-answersyml-file].\n\n        dst_path:\n            Destination path where to render the subproject.\n\n        answers_file:\n            Indicates the path for [the answers file][the-copier-answersyml-file].\n\n            The path must be relative to `dst_path`.\n\n            If it is `None`, the default value will be obtained from\n            [copier.template.Template.answers_relpath][].\n\n        vcs_ref:\n            Specify the VCS tag/commit to use in the template.\n\n        data:\n            Answers to the questionnaire defined in the template.\n\n        exclude:\n            User-chosen additional [file exclusion patterns][exclude].\n\n        use_prereleases:\n            Consider prereleases when detecting the *latest* one?\n\n            See [use_prereleases][].\n\n            Useless if specifying a [vcs_ref][].\n\n        skip_if_exists:\n            User-chosen additional [file skip patterns][skip_if_exists].\n\n        cleanup_on_error:\n            Delete `dst_path` if there's an error?\n\n            See [cleanup_on_error][].\n\n        defaults:\n            When `True`, use default answers to questions, which might be null if not\n            specified.\n\n            See [defaults][].\n\n        user_defaults:\n            Specify user defaults that may override a template's defaults during\n            question prompts.\n\n        overwrite:\n            When `True`, Overwrite files that already exist, without asking.\n\n            See [overwrite][].\n\n        pretend:\n            When `True`, produce no real rendering.\n\n            See [pretend][].\n\n        quiet:\n            When `True`, disable all output.\n\n            See [quiet][].\n\n        conflict:\n            One of \"inline\" (default), \"rej\".\n\n        context_lines:\n            Lines of context to consider when solving conflicts in updates.\n\n            With more lines, context resolution is more accurate, but it will\n            also produce more conflicts if your subproject has evolved.\n\n            With less lines, context resolution is less accurate, but it will\n            respect better the evolution of your subproject.\n\n        unsafe:\n            When `True`, allow usage of unsafe templates.\n\n            See [unsafe][]\n\n        skip_answered:\n            When `True`, skip questions that have already been answered.\n\n        skip_tasks:\n            When `True`, skip template tasks execution.\n    \"\"\"\n\n    # NOTE: attributes are fully documented in [creating.md](../docs/creating.md)\n    # make sure to update documentation upon any changes.\n\n    src_path: str | None = None\n    dst_path: Path = Path()\n    answers_file: RelativePath | None = None\n    vcs_ref: str | VcsRef | None = None\n    data: AnyByStrDict = field(default_factory=dict)\n    settings: SettingsModel = field(default_factory=SettingsModel.from_file)\n    exclude: Sequence[str] = ()\n    use_prereleases: bool = False\n    skip_if_exists: Sequence[str] = ()\n    cleanup_on_error: bool = True\n    defaults: bool = False\n    user_defaults: AnyByStrDict = field(default_factory=dict)\n    overwrite: bool = False\n    pretend: bool = False\n    quiet: bool = False\n    conflict: Literal[\"inline\", \"rej\"] = \"inline\"\n    context_lines: PositiveInt = 3\n    unsafe: bool = False\n    skip_answered: bool = False\n    skip_tasks: bool = False\n\n    answers: AnswersMap = field(default_factory=AnswersMap, init=False)\n    _cleanup_hooks: list[Callable[[], None]] = field(default_factory=list, init=False)\n\n    def __enter__(self) -> Worker:\n        \"\"\"Allow using worker as a context manager.\"\"\"\n        return self\n\n    @overload\n    def __exit__(self, type: None, value: None, traceback: None) -> None: ...\n\n    @overload\n    def __exit__(\n        self, type: type[BaseException], value: BaseException, traceback: TracebackType\n    ) -> None: ...\n\n    def __exit__(\n        self,\n        type: type[BaseException] | None,\n        value: BaseException | None,\n        traceback: TracebackType | None,\n    ) -> None:\n        \"\"\"Clean up garbage files after worker usage ends.\"\"\"\n        if value is not None:\n            # exception was raised from code inside context manager:\n            # try to clean up, ignoring any exception, then re-raise\n            with suppress(Exception):\n                self._cleanup()\n            raise value\n        # otherwise clean up and let any exception bubble up\n        self._cleanup()\n\n    def _cleanup(self) -> None:\n        \"\"\"Execute all stored cleanup methods.\"\"\"\n        for method in self._cleanup_hooks:\n            method()\n\n    def _check_unsafe(self, mode: Operation) -> None:\n        \"\"\"Check whether a template uses unsafe features.\"\"\"\n        if self.unsafe or is_trusted_repository(self.settings.trust, self.template.url):\n            return\n        features: set[str] = set()\n        if self.template.jinja_extensions:\n            features.add(\"jinja_extensions\")\n        if self.template.tasks and not self.skip_tasks:\n            features.add(\"tasks\")\n        if mode == \"update\" and self.subproject.template:\n            if self.subproject.template.jinja_extensions:\n                features.add(\"jinja_extensions\")\n            if self.subproject.template.tasks:\n                features.add(\"tasks\")\n            for stage in get_args(Literal[\"before\", \"after\"]):\n                if self.template.migration_tasks(stage, self.subproject.template):\n                    features.add(\"migrations\")\n                    break\n        if features:\n            raise UnsafeTemplateError(sorted(features))\n\n    def _external_data(self) -> LazyDict[str, Any]:\n        \"\"\"Load external data lazily.\n\n        Result keys are used for rendering, and values are the parsed contents\n        of the YAML files specified in [external_data][].\n\n        Files will only be parsed lazily on 1st access. This helps avoiding\n        circular dependencies when the file name also comes from a variable.\n        \"\"\"\n\n        def _render(path: str) -> str:\n            with Phase.use(Phase.UNDEFINED):\n                return self._render_string(path)\n\n        def _load_external_data(path: str) -> Any:\n            if (\n                not (\n                    (self.dst_path / (path := _render(path)))\n                    .resolve()\n                    .is_relative_to(self.subproject.local_abspath)\n                )\n                and not self.unsafe\n            ):\n                raise ForbiddenPathError(\n                    path=Path(path),\n                    hint=(\n                        \"If you trust this path, you can override the check:\\n\"\n                        \"  - CLI: `--trust`/`--UNSAFE`\\n\"\n                        \"  - API: `trust=True`\"\n                    ),\n                )\n            return load_answersfile_data(self.dst_path, path, warn_on_missing=True)\n\n        # Given those values are lazily rendered on 1st access then cached\n        # the phase value is irrelevant and could be misleading.\n        # As a consequence it is explicitly set to \"undefined\".\n        return LazyDict(\n            {\n                name: lambda path=path: _load_external_data(path)  # type: ignore[misc]\n                for name, path in self.template.external_data.items()\n            }\n        )\n\n    def _print_message(self, message: str) -> None:\n        if message and not self.quiet:\n            print(self._render_string(message), file=sys.stderr)\n\n    def _answers_to_remember(self) -> Mapping[str, Any]:\n        \"\"\"Get only answers that will be remembered in the copier answers file.\"\"\"\n        # All internal values must appear first\n        answers: AnyByStrDict = {}\n        commit = self.template.commit\n        src = self.template.url\n        for key, value in ((\"_commit\", commit), (\"_src_path\", src)):\n            if value is not None:\n                answers[key] = value\n        # Other data goes next\n        answers.update(\n            (str(k), v)\n            for (k, v) in self.answers.combined.items()\n            if not k.startswith(\"_\")\n            and k not in self.answers.hidden\n            and k not in self.template.secret_questions\n            and k in self.template.questions_data\n            and isinstance(k, JSONSerializable)\n            and isinstance(v, JSONSerializable)\n        )\n        return answers\n\n    def _execute_tasks(self, tasks: Sequence[Task]) -> None:\n        \"\"\"Run the given tasks.\n\n        Arguments:\n            tasks: The list of tasks to run.\n        \"\"\"\n        operation = _operation.get()\n        for i, task in enumerate(tasks):\n            extra_context = {f\"_{k}\": v for k, v in task.extra_vars.items()}\n            extra_context[\"_copier_operation\"] = operation\n\n            if not cast_to_bool(self._render_value(task.condition, extra_context)):\n                continue\n\n            task_cmd = task.cmd\n            if isinstance(task_cmd, str):\n                task_cmd = self._render_string(task_cmd, extra_context)\n                use_shell = True\n            else:\n                task_cmd = [\n                    self._render_string(str(part), extra_context) for part in task_cmd\n                ]\n                use_shell = False\n\n            if not self.quiet:\n                print(\n                    colors.info\n                    | f\" > Running task {i + 1} of {len(tasks)}: {task_cmd}\",\n                    file=sys.stderr,\n                )\n            if self.pretend:\n                continue\n\n            working_directory = (\n                # We can't use _render_path here, as that function has special handling\n                # for files in the template\n                self.subproject.local_abspath\n                / Path(self._render_string(str(task.working_directory), extra_context))\n            ).absolute()\n\n            extra_env = {k[1:].upper(): str(v) for k, v in extra_context.items()}\n            with local.cwd(working_directory), local.env(**extra_env):\n                process = subprocess.run(task_cmd, shell=use_shell, env=local.env)\n                if process.returncode:\n                    raise TaskError.from_process(process)\n\n    def _render_context(self) -> AnyByStrMutableMapping:\n        \"\"\"Produce render context for Jinja.\"\"\"\n        conf = LazyDict(\n            {\n                \"src_path\": lambda: PurePath(self.template.local_abspath),\n                \"dst_path\": lambda: PurePath(self.dst_path),\n                \"answers_file\": lambda: PurePath(self.answers_relpath),\n                \"vcs_ref\": lambda: self.resolved_vcs_ref,\n                \"vcs_ref_hash\": lambda: self.template.commit_hash,\n                \"data\": lambda: self.data,\n                \"settings\": lambda: self.settings,\n                \"exclude\": lambda: self.exclude,\n                \"use_prereleases\": lambda: self.use_prereleases,\n                \"skip_if_exists\": lambda: self.skip_if_exists,\n                \"cleanup_on_error\": lambda: self.cleanup_on_error,\n                \"defaults\": lambda: self.defaults,\n                \"user_defaults\": lambda: self.user_defaults,\n                \"overwrite\": lambda: self.overwrite,\n                \"pretend\": lambda: self.pretend,\n                \"quiet\": lambda: self.quiet,\n                \"conflict\": lambda: self.conflict,\n                \"context_lines\": lambda: self.context_lines,\n                \"unsafe\": lambda: self.unsafe,\n                \"skip_answered\": lambda: self.skip_answered,\n                \"skip_tasks\": lambda: self.skip_tasks,\n                \"sep\": lambda: os.sep,\n                \"os\": lambda: OS,\n            }\n        )\n        return dict(\n            **self.answers.combined,\n            _copier_answers=self._answers_to_remember(),\n            _copier_conf=conf,\n            _folder_name=self.subproject.local_abspath.name,\n            _copier_python=sys.executable,\n            _copier_phase=Phase.current(),\n        )\n\n    def _path_matcher(self, patterns: Iterable[str]) -> Callable[[Path], bool]:\n        \"\"\"Produce a function that matches against specified patterns.\"\"\"\n        # TODO Is normalization really needed?\n        normalized_patterns = (normalize(\"NFD\", pattern) for pattern in patterns)\n        spec = PathSpec.from_lines(_pathspec_pattern, normalized_patterns)\n        return spec.match_file\n\n    def _solve_render_conflict(self, dst_relpath: Path) -> bool:\n        \"\"\"Properly solve render conflicts.\n\n        It can ask the user if running in interactive mode.\n        \"\"\"\n        assert not dst_relpath.is_absolute()\n        printf(\n            \"conflict\",\n            dst_relpath,\n            style=Style.DANGER,\n            quiet=self.quiet,\n            file_=sys.stderr,\n        )\n        if self.match_skip(dst_relpath):\n            printf(\n                \"skip\",\n                dst_relpath,\n                style=Style.OK,\n                quiet=self.quiet,\n                file_=sys.stderr,\n            )\n            return False\n        if self.overwrite or dst_relpath == self.answers_relpath:\n            printf(\n                \"overwrite\",\n                dst_relpath,\n                style=Style.WARNING,\n                quiet=self.quiet,\n                file_=sys.stderr,\n            )\n            return True\n        try:\n            answer = confirm(f\" Overwrite {dst_relpath}?\", default=True).unsafe_ask()\n        except EOFError as err:\n            raise InteractiveSessionError(\"Consider using `--overwrite`\") from err\n        return bool(answer)\n\n    def _render_allowed(\n        self,\n        dst_relpath: Path,\n        is_dir: bool = False,\n        is_symlink: bool = False,\n        expected_contents: bytes | Path = b\"\",\n        expected_mode: int | None = None,\n    ) -> bool:\n        \"\"\"Determine if a file or directory can be rendered.\n\n        Args:\n            dst_relpath:\n                Relative path to destination.\n            is_dir:\n                Indicate if the path must be treated as a directory or not.\n            is_symlink:\n                Indicate if the path must be treated as a symlink or not.\n            expected_contents:\n                Used to compare existing file contents with them. Allows to know if\n                rendering is needed.\n            expected_mode:\n                Used to compare the existing file's mode bits with the\n                template's, so a mode-only change between template versions\n                is not misclassified as \"identical\". Only the executable bits\n                (``0o111``) are compared, since those are the only mode bits\n                tracked by git.\n        \"\"\"\n        assert not dst_relpath.is_absolute()\n        assert not expected_contents or not is_dir, \"Dirs cannot have expected content\"\n        dst_abspath = Path(self.subproject.local_abspath, dst_relpath)\n        previous_is_symlink = dst_abspath.is_symlink()\n        try:\n            previous_content: bytes | Path\n            if previous_is_symlink:\n                previous_content = dst_abspath.readlink()\n            else:\n                previous_content = dst_abspath.read_bytes()\n        except FileNotFoundError:\n            printf(\n                \"create\",\n                dst_relpath,\n                style=Style.OK,\n                quiet=self.quiet,\n                file_=sys.stderr,\n            )\n            return True\n        except PermissionError as error:\n            # HACK https://bugs.python.org/issue43095\n            if not (error.errno == 13 and platform.system() == \"Windows\"):\n                raise\n        except IsADirectoryError:\n            assert is_dir\n        mode_matches = True\n        if expected_mode is not None and not previous_is_symlink and not is_dir:\n            try:\n                dst_exec_bits = dst_abspath.stat().st_mode & 0o111\n            except (FileNotFoundError, PermissionError):\n                dst_exec_bits = None\n            else:\n                mode_matches = dst_exec_bits == (expected_mode & 0o111)\n        if is_dir or (\n            previous_content == expected_contents\n            and previous_is_symlink == is_symlink\n            and mode_matches\n        ):\n            printf(\n                \"identical\",\n                dst_relpath,\n                style=Style.IGNORE,\n                quiet=self.quiet,\n                file_=sys.stderr,\n            )\n            return is_dir\n        return self._solve_render_conflict(dst_relpath)\n\n    def _ask(self) -> None:  # noqa: C901\n        \"\"\"Ask the questions of the questionnaire and record their answers.\"\"\"\n        self.answers = AnswersMap(\n            user_defaults=self.user_defaults,\n            init=self.data,\n            last=self.subproject.last_answers,\n            metadata=self.template.metadata,\n            external=self._external_data(),\n        )\n\n        for var_name, details in self.template.questions_data.items():\n            question = Question(\n                answers=self.answers,\n                context=self._render_context(),\n                jinja_env=self.jinja_env,\n                settings=self.settings,\n                var_name=var_name,\n                **details,\n            )\n            # Delete last answer if it cannot be parsed or validated, so a new\n            # valid answer can be provided.\n            if var_name in self.answers.last:\n                try:\n                    answer = question.parse_answer(self.answers.last[var_name])\n                    question.validate_answer(answer)\n                except Exception:\n                    del self.answers.last[var_name]\n            # Skip a question when the skip condition is met.\n            if not question.get_when():\n                # Omit its answer from the answers file.\n                self.answers.hide(var_name)\n                # Delete last answers to re-compute the answer from the default\n                # value (if it exists).\n                if var_name in self.answers.last:\n                    del self.answers.last[var_name]\n                # Skip immediately to the next question when it has no default\n                # value.\n                if question.get_default() is MISSING:\n                    continue\n            if var_name in self.answers.init:\n                # Try to parse and validate (if the question has a validator)\n                # the answer value.\n                answer = question.parse_answer(self.answers.init[var_name])\n                question.validate_answer(answer)\n                # At this point, the answer value is valid. Do not ask the\n                # question again, but set answer as the user's answer instead.\n                self.answers.user[var_name] = answer\n                continue\n            # Skip a question when the user already answered it.\n            if self.skip_answered and var_name in self.answers.last:\n                continue\n\n            # Display TUI and ask user interactively only without --defaults\n            try:\n                if self.defaults:\n                    new_answer = question.get_default()\n                    if new_answer is MISSING:\n                        raise ValueError(f'Question \"{var_name}\" is required')\n                else:\n                    try:\n                        new_answer = unsafe_prompt(\n                            [question.get_questionary_structure()],\n                            answers={question.var_name: question.get_default()},\n                        )[question.var_name]\n                    except EOFError as err:\n                        raise InteractiveSessionError(\n                            \"Use `--defaults` and/or `--data`/`--data-file`\"\n                        ) from err\n            except KeyboardInterrupt as err:\n                raise CopierAnswersInterrupt(\n                    self.answers, question, self.template\n                ) from err\n            self.answers.user[var_name] = new_answer\n\n        # Reload external data, which may depend on answers\n        self.answers.external = self._external_data()\n\n    @property\n    def answers_relpath(self) -> Path:\n        \"\"\"Obtain the proper relative path for the answers file.\n\n        It comes from:\n\n        1. User choice.\n        2. Template default.\n        3. Copier default.\n        \"\"\"\n        path = self.answers_file or self.template.answers_relpath\n        template = self.jinja_env.from_string(str(path))\n        # HACK: Override `_copier_conf.answers_file` in the render context to\n        # avoid infinite recursion when accessing it in a Jinja context hook via\n        # `copier-templates-extensions`.\n        context = self._render_context()\n        context[\"_copier_conf\"][\"answers_file\"] = \"\"\n        return Path(template.render(**context))\n\n    @cached_property\n    def all_exclusions(self) -> Sequence[str]:\n        \"\"\"Combine default, template and user-chosen exclusions.\"\"\"\n        return self.template.exclude + tuple(self.exclude)\n\n    @cached_property\n    def all_skip_if_exists(self) -> Sequence[str]:\n        \"\"\"Combine default and template skip-if-exists patterns.\"\"\"\n        return tuple(chain(self.skip_if_exists, self.template.skip_if_exists))\n\n    @cached_property\n    def jinja_env(self) -> SandboxedEnvironment:\n        \"\"\"Return a pre-configured Jinja environment.\n\n        Respects template settings.\n        \"\"\"\n        paths = [str(self.template.local_abspath)]\n        loader = FileSystemLoader(paths)\n        default_extensions = [\n            \"jinja2_ansible_filters.AnsibleCoreFiltersExtension\",\n            YieldExtension,\n        ]\n        extensions = default_extensions + list(self.template.jinja_extensions)\n        envops = dict(self.template.envops)\n\n        if undefined_class := envops.get(\"undefined\"):\n            if undefined_class in {\"jinja2.Undefined\", \"jinja2.StrictUndefined\"}:\n                envops[\"undefined\"] = import_string(undefined_class)\n            else:\n                raise ConfigFileError(\n                    f\"Unsupported envops.undefined value specified: {undefined_class}.\\n\"\n                    'Supported values are \"jinja2.Undefined\" and \"jinja2.StrictUndefined\".'\n                )\n        try:\n            env = SandboxedEnvironment(loader=loader, extensions=extensions, **envops)\n        except ModuleNotFoundError as error:\n            raise ExtensionNotFoundError(\n                f\"Copier could not load some Jinja extensions:\\n{error}\\n\"\n                \"Make sure to install these extensions alongside Copier itself.\\n\"\n                \"See the docs at https://copier.readthedocs.io/en/latest/configuring/#jinja_extensions\"\n            )\n\n        def to_json_fallback(value: Any) -> Any:\n            if isinstance(value, LazyDict):\n                return dict(value)\n            if isinstance(value, PurePath):\n                return str(value)\n            return value\n\n        # patch the `to_json` filter to support Pydantic dataclasses\n        env.filters[\"to_json\"] = partial(\n            env.filters[\"to_json\"],\n            default=partial(to_jsonable_python, fallback=to_json_fallback),\n        )\n\n        # Add a global function to join filesystem paths.\n        path_type = {\n            \"posix\": PurePosixPath,\n            \"windows\": PureWindowsPath,\n            \"native\": PurePath,\n        }\n\n        def _pathjoin(\n            *path: str, mode: Literal[\"posix\", \"windows\", \"native\"] = \"posix\"\n        ) -> str:\n            return str(path_type[mode](*path))\n\n        env.globals[\"pathjoin\"] = _pathjoin\n        return env\n\n    @cached_property\n    def match_exclude(self) -> Callable[[Path], bool]:\n        \"\"\"Get a callable to match paths against all exclusions.\"\"\"\n        # Include the current operation in the rendering context.\n        # Note: This method is a cached property, it needs to be regenerated\n        # when reusing an instance in different contexts.\n        extra_context = {\"_copier_operation\": _operation.get()}\n        return self._path_matcher(\n            self._render_string(exclusion, extra_context=extra_context)\n            for exclusion in self.all_exclusions\n        )\n\n    @cached_property\n    def match_skip(self) -> Callable[[Path], bool]:\n        \"\"\"Get a callable to match paths against all skip-if-exists patterns.\"\"\"\n        return self._path_matcher(map(self._render_string, self.all_skip_if_exists))\n\n    def _render_template(self) -> None:\n        \"\"\"Render the template in the subproject root.\"\"\"\n        follow_symlinks = not self.template.preserve_symlinks\n        dst_root = self.dst_path.resolve()\n        for src in scantree(str(self.template_copy_root), follow_symlinks):\n            src_abspath = Path(src.path)\n            # If the source is a symlink, we are not preserving symlinks, and the\n            # symlink target is outside the template root, this means that we are\n            # copying a file/directory from outside the template, which is\n            # forbidden, so raise an error.\n            if (\n                src_abspath.is_symlink()\n                and not self.template.preserve_symlinks\n                and not (src_abspath.resolve()).is_relative_to(\n                    self.template.local_abspath\n                )\n            ):\n                raise ForbiddenPathError(\n                    path=src_abspath.relative_to(self.template_copy_root)\n                )\n            src_relpath = Path(src_abspath).relative_to(self.template.local_abspath)\n            dst_relpaths_ctxs = self._render_path(\n                Path(src_abspath).relative_to(self.template_copy_root)\n            )\n            for dst_relpath, ctx in dst_relpaths_ctxs:\n                dst_abspath = dst_root / dst_relpath\n                if dst_abspath.is_symlink() and self.template.preserve_symlinks:\n                    # If destination path is a symlink, it can safely point outside the\n                    # subproject dir, while still itself existing within the subproject.\n                    # (So long as nothing is templated into it (if it is a directory),\n                    # which would be caught by that path's own check.)\n                    # Therefore avoid resolving the symlink itself:\n                    dst_realpath = dst_abspath.parent.resolve() / dst_abspath.name\n                else:\n                    dst_realpath = dst_abspath.resolve()\n                if not dst_realpath.is_relative_to(dst_root):\n                    raise ForbiddenPathError(path=dst_relpath)\n                if self.match_exclude(dst_relpath):\n                    continue\n                if src.is_symlink() and self.template.preserve_symlinks:\n                    self._render_symlink(src_relpath, dst_relpath)\n                elif src.is_dir(follow_symlinks=follow_symlinks):\n                    self._render_folder(dst_relpath)\n                else:\n                    self._render_file(src_relpath, dst_relpath, extra_context=ctx or {})\n\n    def _render_file(  # noqa: C901\n        self,\n        src_relpath: Path,\n        dst_relpath: Path,\n        extra_context: AnyByStrDict | None = None,\n    ) -> None:\n        \"\"\"Render one file.\n\n        Args:\n            src_relpath:\n                File to be rendered. It must be a path relative to the template\n                root.\n            dst_relpath:\n                File to be created. It must be a path relative to the subproject\n                root.\n            extra_context:\n                Additional variables to use for rendering the template.\n        \"\"\"\n        # TODO Get from main.render_file()\n        assert not src_relpath.is_absolute()\n        assert not dst_relpath.is_absolute()\n        src_abspath = self.template.local_abspath / src_relpath\n        if src_relpath.name.endswith(self.template.templates_suffix):\n            try:\n                tpl = self.jinja_env.get_template(src_relpath.as_posix())\n            except UnicodeDecodeError:\n                if self.template.templates_suffix:\n                    # suffix is not empty, re-raise\n                    raise\n                # suffix is empty, fallback to copy\n                new_content = src_abspath.read_bytes()\n            else:\n                new_content = tpl.render(\n                    **self._render_context(), **(extra_context or {})\n                ).encode()\n                if get_yield_context(self.jinja_env).yield_name:\n                    raise YieldTagInFileError(\n                        f\"File {src_relpath} contains a yield tag, but it is not allowed.\"\n                    )\n        else:\n            new_content = src_abspath.read_bytes()\n        dst_abspath = self.subproject.local_abspath / dst_relpath\n        # Prefer the template's git-index mode over ``stat().st_mode`` so\n        # that executable bits committed by the template author are\n        # honored even on filesystems that don't represent them on disk\n        # (notably Windows). ``stat().st_mode`` is used for\n        # non-executable-bit flags (user/group/world read/write, etc.)\n        # and as a fallback when the file isn't tracked in the\n        # template's git index \u2014 e.g. local directory templates without\n        # a git repo, or untracked files.\n        stat_mode = src_abspath.stat().st_mode\n        git_mode = self.template.git_index_modes.get(\n            PurePosixPath(src_relpath.as_posix())\n        )\n        if git_mode is None:\n            src_mode = stat_mode\n        else:\n            # Merge the git-tracked executable bits with the filesystem's\n            # non-exec bits so we don't lose read/write flags that matter\n            # for the destination chmod.\n            src_mode = (stat_mode & ~0o111) | (git_mode & 0o111)\n        if not self._render_allowed(\n            dst_relpath,\n            expected_contents=new_content,\n            expected_mode=src_mode,\n        ):\n            return\n        if not self.pretend:\n            dst_abspath.parent.mkdir(parents=True, exist_ok=True)\n            if dst_abspath.is_symlink():\n                # Writing to a symlink just writes to its target, so if we want to\n                # replace a symlink with a file we have to unlink it first\n                dst_abspath.unlink()\n            dst_abspath.write_bytes(new_content)\n            if (dst_mode := dst_abspath.stat().st_mode) != src_mode:\n                try:\n                    dst_abspath.chmod(src_mode)\n                except PermissionError:\n                    # In some filesystems (e.g., gcsfuse), `chmod` is not allowed,\n                    # so we suppress the `PermissionError` here.\n                    warnings.warn(\n                        f\"Path permissions for {dst_abspath} cannot be changed from \"\n                        f\"{stat.filemode(dst_mode)} to {stat.filemode(src_mode)}\",\n                        stacklevel=2,\n                    )\n            self._sync_git_index_executable_bit(dst_relpath, src_mode)\n\n    def _sync_git_index_executable_bit(self, dst_relpath: Path, src_mode: int) -> None:\n        \"\"\"Propagate executable-bit changes to the destination's git index.\n\n        Only needed when ``core.fileMode`` is ``false`` (the Windows default\n        and a common opt-out elsewhere): in that case git ignores on-disk\n        mode bits, so the ``chmod`` performed by :meth:`_render_file` is\n        invisible to git, and the executable bit would be silently lost on\n        the user's next commit. To keep the destination's index in sync\n        with the template, we explicitly rewrite the entry's mode via\n        ``git update-index --cacheinfo``.\n\n        When ``core.fileMode`` is ``true`` (or unset, the unix default),\n        this method is a no-op: git already picks up the on-disk ``chmod``\n        as an *unstaged* modification, which matches copier's normal\n        behavior of leaving rendered changes unstaged for user review.\n\n        Also a no-op when the destination is not in a git repository, when\n        the file is not yet tracked (the user's eventual ``git add`` will\n        record the on-disk mode where the platform allows it), or when git\n        is unavailable. All git failures are swallowed so that copying or\n        updating cannot be broken by an unrelated git problem.\n\n        .. note::\n\n            ``git update-index --chmod=\u00b1x`` cannot be used here even\n            though it looks simpler: it has a side effect of also\n            re-staging the current working-tree content as the blob (it\n            implicitly refreshes the index entry). During ``copier\n            update`` the working tree has already been overwritten with\n            the new template content at the time this method runs, so\n            ``--chmod`` would stomp the downstream-edited blob that the\n            update flow needs to reconstruct merge conflicts.\n            ``--cacheinfo`` rewrites the mode on the *existing* blob\n            SHA only, leaving the rest of the entry (and therefore the\n            conflict-reconstruction flow) untouched.\n        \"\"\"\n        subproject_root = self.subproject.local_abspath\n        git = get_git(context_dir=subproject_root)\n        try:\n            # ``--type=bool`` normalizes truthy/falsy spellings to\n            # ``true``/``false``.  Exits 1 if the key is unset.\n            file_mode_setting = git(\n                \"config\", \"--type=bool\", \"--get\", \"core.fileMode\"\n            ).strip()\n        except ProcessExecutionError:\n            # Not a git repo, or ``core.fileMode`` is unset \u2014 unix default\n            # is ``true``, so plain ``chmod`` is enough; nothing to do.\n            return\n        if file_mode_setting != \"false\":\n            # git will pick up the plain on-disk ``chmod`` from\n            # :meth:`_render_file`; no index manipulation needed.\n            return\n        try:\n            # TODO: simplify with ``--format %(objectmode)`` once the\n            # minimum git version is raised to 2.38+ (--format cannot be\n            # combined with --stage; see git-ls-files(1)).\n            result = git(\"ls-files\", \"--stage\", \"--\", str(dst_relpath)).strip()\n        except ProcessExecutionError:\n            # git can't read the index \u2014 fall back to a silent no-op.\n            return\n        if not result:\n            # File is not tracked yet; nothing to update.\n            return\n        # Format: \"<mode> <sha> <stage>\\t<path>\"\n        meta = result.split(\"\\t\", 1)[0].split()\n        current_index_mode = int(meta[0], 8)\n        current_index_sha = meta[1]\n        desired_executable = bool(src_mode & 0o111)\n        current_executable = bool(current_index_mode & 0o111)\n        if desired_executable == current_executable:\n            return\n        new_mode = \"100755\" if desired_executable else \"100644\"\n        try:\n            # ``--cacheinfo`` rewrites the entry's mode on the *existing*\n            # blob SHA. Unlike ``--chmod``, it does NOT re-read the\n            # working tree or restage its content.\n            git(\n                \"update-index\",\n                \"--cacheinfo\",\n                f\"{new_mode},{current_index_sha},{dst_relpath}\",\n            )\n        except (OSError, ProcessExecutionError):\n            # git not installed, or some other unrelated git failure\n            # \u2014 silently fall back so we never break the render path.\n            pass\n\n    def _render_symlink(self, src_relpath: Path, dst_relpath: Path) -> None:\n        \"\"\"Render one symlink.\n\n        Args:\n            src_relpath:\n                Symlink to be rendered. It must be a path relative to the\n                template root.\n            dst_relpath:\n                Symlink to be created. It must be a path relative to the\n                subproject root.\n        \"\"\"\n        assert not src_relpath.is_absolute()\n        assert not dst_relpath.is_absolute()\n        if dst_relpath is None or self.match_exclude(dst_relpath):\n            return\n\n        src_abspath = self.template.local_abspath / src_relpath\n        src_target = src_abspath.readlink()\n        if src_abspath.name.endswith(self.template.templates_suffix):\n            dst_target = Path(self._render_string(str(src_target)))\n        else:\n            dst_target = src_target\n\n        if not self._render_allowed(\n            dst_relpath,\n            expected_contents=dst_target,\n            is_symlink=True,\n        ):\n            return\n\n        if not self.pretend:\n            dst_abspath = self.subproject.local_abspath / dst_relpath\n            # symlink_to doesn't overwrite existing files, so delete it first\n            if dst_abspath.is_symlink() or dst_abspath.exists():\n                dst_abspath.unlink()\n            dst_abspath.parent.mkdir(parents=True, exist_ok=True)\n            dst_abspath.symlink_to(dst_target)\n            if sys.platform == \"darwin\":\n                # Only macOS supports permissions on symlinks.\n                # Other platforms just copy the permission of the target\n                src_mode = src_abspath.lstat().st_mode\n                dst_abspath.lchmod(src_mode)\n\n    def _render_folder(self, dst_relpath: Path) -> None:\n        \"\"\"Create one folder (without content).\n\n        Args:\n            dst_relpath:\n                Folder to be created. It must be a path relative to the\n                subproject root.\n        \"\"\"\n        assert not dst_relpath.is_absolute()\n        if not self.pretend and self._render_allowed(dst_relpath, is_dir=True):\n            dst_abspath = self.subproject.local_abspath / dst_relpath\n            dst_abspath.mkdir(parents=True, exist_ok=True)\n\n    def _adjust_rendered_part(self, rendered_part: str) -> str:\n        \"\"\"Adjust the rendered part if necessary.\n\n        If `{{ _copier_conf.answers_file }}` becomes the full path,\n        restore part to be just the end leaf.\n\n        Args:\n            rendered_part:\n                The rendered part of the path to adjust.\n\n        \"\"\"\n        if str(self.answers_relpath) == rendered_part:\n            return Path(rendered_part).name\n        return rendered_part\n\n    def _render_parts(\n        self,\n        parts: tuple[str, ...],\n        rendered_parts: tuple[str, ...] | None = None,\n        extra_context: AnyByStrDict | None = None,\n        is_template: bool = False,\n    ) -> Iterable[tuple[Path, AnyByStrDict | None]]:\n        \"\"\"Render a set of parts into path and context pairs.\n\n        If a yield tag is found in a part, it will recursively yield multiple path and\n        context pairs.\n        \"\"\"\n        if rendered_parts is None:\n            rendered_parts = tuple()\n\n        if not parts:\n            rendered_path = Path(*rendered_parts)\n\n            templated_sibling = (\n                self.template.local_abspath\n                / f\"{rendered_path}{self.template.templates_suffix}\"\n            )\n            if is_template or not templated_sibling.exists():\n                yield rendered_path, extra_context\n\n            return\n\n        part = parts[0]\n        parts = parts[1:]\n\n        if not extra_context:\n            extra_context = {}\n\n        # If the `part` has a yield tag, `self.jinja_env` will be set with the yield\n        # name and iterable\n        rendered_part = self._render_string(part, extra_context=extra_context)\n\n        ctx = get_yield_context(self.jinja_env)\n        yield_name = ctx.yield_name\n        if yield_name:\n            for value in ctx.yield_iterable or ():\n                new_context = {**extra_context, yield_name: value}\n                rendered_part = self._render_string(part, extra_context=new_context)\n                rendered_part = self._adjust_rendered_part(rendered_part)\n\n                # Skip if any part is rendered as an empty string\n                if not rendered_part:\n                    continue\n\n                yield from self._render_parts(\n                    parts, rendered_parts + (rendered_part,), new_context, is_template\n                )\n\n            return\n\n        # Skip if any part is rendered as an empty string\n        if not rendered_part:\n            return\n\n        rendered_part = self._adjust_rendered_part(rendered_part)\n\n        yield from self._render_parts(\n            parts, rendered_parts + (rendered_part,), extra_context, is_template\n        )\n\n    def _render_path(self, relpath: Path) -> Iterable[tuple[Path, AnyByStrDict | None]]:\n        \"\"\"Render one relative path into multiple path and context pairs.\n\n        Args:\n            relpath:\n                The relative path to be rendered. Obviously, it can be templated.\n        \"\"\"\n        is_template = relpath.name.endswith(self.template.templates_suffix)\n        templated_sibling = (\n            self.template_copy_root / f\"{relpath}{self.template.templates_suffix}\"\n        )\n        # With an empty suffix, the templated sibling always exists.\n        if templated_sibling.exists() and self.template.templates_suffix:\n            return\n        if self.template.templates_suffix and is_template:\n            relpath = relpath.with_suffix(\"\")\n\n        yield from self._render_parts(relpath.parts, is_template=is_template)\n\n    def _render_string(\n        self, string: str, extra_context: AnyByStrDict | None = None\n    ) -> str:\n        \"\"\"Render one templated string.\n\n        Args:\n            string:\n                The template source string.\n\n            extra_context:\n                Additional variables to use for rendering the template.\n        \"\"\"\n        tpl = self.jinja_env.from_string(string)\n        return tpl.render(**self._render_context(), **(extra_context or {}))\n\n    def _render_value(\n        self, value: _T, extra_context: AnyByStrDict | None = None\n    ) -> str | _T:\n        \"\"\"Render a value, which may or may not be a templated string.\n\n        Args:\n            value:\n                The value to render.\n\n            extra_context:\n                Additional variables to use for rendering the template.\n        \"\"\"\n        try:\n            return self._render_string(value, extra_context=extra_context)  # type: ignore[arg-type]\n        except TypeError:\n            return value\n\n    @cached_property\n    def resolved_vcs_ref(self) -> str | None:\n        \"\"\"Get the resolved VCS reference to use.\n\n        This is either `vcs_ref` or the subproject template ref\n        if `vcs_ref` is `VcsRef.CURRENT`.\n        \"\"\"\n        if self.vcs_ref is VcsRef.CURRENT:\n            if self.subproject.template is None:\n                raise TypeError(\"Template not found\")\n            return self.subproject.template.ref\n        return self.vcs_ref\n\n    @cached_property\n    def subproject(self) -> Subproject:\n        \"\"\"Get related subproject.\"\"\"\n        result = Subproject(\n            local_abspath=self.dst_path.absolute(),\n            answers_relpath=self.answers_file or Path(\".copier-answers.yml\"),\n        )\n        self._cleanup_hooks.append(result._cleanup)\n        return result\n\n    @cached_property\n    def template(self) -> Template:\n        url = self.src_path\n        if not url:\n            if self.subproject.template is None:\n                raise TypeError(\"Template not found\")\n            url = str(self.subproject.template.url)\n        ref = self.resolved_vcs_ref\n        result = Template(url=url, ref=ref, use_prereleases=self.use_prereleases)\n        self._cleanup_hooks.append(result._cleanup)\n        return result\n\n    @cached_property\n    def template_copy_root(self) -> Path:\n        \"\"\"Absolute path from where to start copying.\n\n        It points to the cloned template local abspath + the rendered subdir, if any.\n        \"\"\"\n        subdir = self._render_string(self.template.subdirectory) or \"\"\n        path = (self.template.local_abspath / subdir).resolve()\n        if not path.is_relative_to(self.template.local_abspath):\n            raise ForbiddenPathError(path=Path(subdir))\n        return path\n\n    # Main operations\n    @as_operation(\"copy\")\n    def run_copy(self) -> None:\n        \"\"\"Generate a subproject from zero, ignoring what was in the folder.\n\n        If `dst_path` was missing, it will be\n        created. Otherwise, `src_path` be rendered\n        directly into it, without worrying about evolving what was there\n        already.\n\n        See [generating a project][generating-a-project].\n        \"\"\"\n        with suppress(AttributeError):\n            # We might have switched operation context, ensure the cached property\n            # is regenerated to re-render templates.\n            del self.match_exclude\n\n        self._check_unsafe(\"copy\")\n        self._print_message(self.template.message_before_copy)\n        with Phase.use(Phase.PROMPT):\n            self._ask()\n        was_existing = self.subproject.local_abspath.exists()\n        try:\n            if not self.quiet:\n                # TODO Unify printing tools\n                print(\n                    f\"\\nCopying from template version {self.template.version}\",\n                    file=sys.stderr,\n                )\n            with Phase.use(Phase.RENDER):\n                self._render_template()\n            if not self.quiet:\n                # TODO Unify printing tools\n                print(\"\")  # padding space\n            if not self.skip_tasks:\n                with Phase.use(Phase.TASKS):\n                    self._execute_tasks(self.template.tasks)\n        except Exception:\n            if not was_existing and self.cleanup_on_error:\n                rmtree(self.subproject.local_abspath)\n            raise\n        self._print_message(self.template.message_after_copy)\n        if not self.quiet:\n            # TODO Unify printing tools\n            print(\"\")  # padding space\n\n    @as_operation(\"copy\")\n    def run_recopy(self) -> None:\n        \"\"\"Update a subproject, keeping answers but discarding evolution.\"\"\"\n        if self.subproject.template is None:\n            raise UserMessageError(\n                \"Cannot recopy because cannot obtain old template references \"\n                f\"from `{self.subproject.answers_relpath}`.\"\n            )\n        with replace(self, src_path=self.subproject.template.url) as new_worker:\n            new_worker.run_copy()\n\n    def _print_template_update_info(self, subproject_template: Template) -> None:\n        # TODO Unify printing tools\n        if not self.quiet:\n            if subproject_template.version == self.template.version:\n                message = f\"Keeping template version {self.template.version}\"\n            else:\n                message = f\"Updating to template version {self.template.version}\"\n            print(message, file=sys.stderr)\n\n    @as_operation(\"update\")\n    def run_update(self) -> None:\n        \"\"\"Update a subproject that was already generated.\n\n        See [updating a project][updating-a-project].\n        \"\"\"\n        self._check_unsafe(\"update\")\n        # Check all you need is there\n        if self.subproject.vcs != \"git\":\n            raise UserMessageError(\n                \"Updating is only supported in git-tracked subprojects.\"\n            )\n        if self.subproject.is_dirty():\n            raise UserMessageError(\n                \"Destination repository is dirty; cannot continue. \"\n                \"Please commit or stash your local changes and retry.\"\n            )\n        if self.subproject.template is None or self.subproject.template.ref is None:\n            raise UserMessageError(\n                \"Cannot update because cannot obtain old template references \"\n                f\"from `{self.subproject.answers_relpath}`.\"\n            )\n\n[Showing lines 1-1307 of 1914 (50.0KB limit). Use offset=1308 to continue.]",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 11399,
+        "completion_tokens": 60,
+        "cached_tokens": 8768,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 27,
+          "pi_total_tokens": 11459
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "76ef6756",
+        "pi_parent_id": "0ccc55c1",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082288-Lu1lekOdHrsGndV0HVJ0",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 8,
+      "timestamp": "2026-12-12T13:31:35.894Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Let me continue reading the rest of the file to see how the update operation handles cleanup.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-789d811e-bbc8-496f-b236-ca4dcf302a03",
+          "function_name": "read",
+          "arguments": {
+            "path": "/testbed/copier/_main.py",
+            "offset": 1308
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-789d811e-bbc8-496f-b236-ca4dcf302a03",
+            "content": "if self.template.commit is None:\n            raise UserMessageError(\n                \"Updating is only supported in git-tracked templates.\"\n            )\n        if not self.subproject.template.version:\n            raise UserMessageError(\n                \"Cannot update: version from last update not detected.\"\n            )\n        if not self.template.version:\n            raise UserMessageError(\"Cannot update: version from template not detected.\")\n        if self.subproject.template.version > self.template.version:\n            raise UserMessageError(\n                f\"You are downgrading from {self.subproject.template.version} to {self.template.version}. \"\n                \"Downgrades are not supported.\"\n            )\n        if not self.overwrite:\n            # Only git-tracked subprojects can be updated, so the user can\n            # review the diff before committing; so we can safely avoid\n            # asking for confirmation\n            raise UserMessageError(\"Enable overwrite to update a subproject.\")\n        self._print_message(self.template.message_before_update)\n        self._print_template_update_info(self.subproject.template)\n        with suppress(AttributeError):\n            # We might have switched operation context, ensure the cached property\n            # is regenerated to re-render templates.\n            del self.match_exclude\n\n        self._apply_update()\n        self._print_message(self.template.message_after_update)\n\n    def _apply_update(self) -> None:  # noqa: C901\n        git = get_git()\n        subproject_top = Path(\n            git(\n                \"-C\",\n                self.subproject.local_abspath,\n                \"rev-parse\",\n                \"--show-toplevel\",\n            ).strip()\n        )\n        subproject_subdir = self.subproject.local_abspath.relative_to(subproject_top)\n\n        with (\n            TemporaryDirectory(\n                prefix=f\"{__name__}.old_copy.\",\n            ) as old_copy,\n            TemporaryDirectory(\n                prefix=f\"{__name__}.new_copy.\",\n            ) as new_copy,\n        ):\n            # Copy old template into a temporary destination\n            with replace(\n                self,\n                dst_path=old_copy / subproject_subdir,\n                data=self.subproject.last_answers,\n                defaults=True,\n                quiet=True,\n                src_path=self.subproject.template.url,  # type: ignore[union-attr]\n                vcs_ref=self.subproject.template.commit,  # type: ignore[union-attr]\n                # Exclude also paths listed in the new template version, so they\n                # won't be included in the diff as deleted paths to prevent deletion.\n                # https://github.com/orgs/copier-org/discussions/2345\n                exclude=[*self.template.exclude, *self.exclude],\n            ) as old_worker:\n                old_worker.run_copy()\n            # Run pre-migration tasks\n            with Phase.use(Phase.MIGRATE):\n                self._execute_tasks(\n                    self.template.migration_tasks(\"before\", self.subproject.template)  # type: ignore[arg-type]\n                )\n            # Create a Git tree object from the current (possibly dirty) index\n            # and keep the object reference.\n            with local.cwd(subproject_top):\n                subproject_head = git(\"write-tree\").strip()\n            with local.cwd(old_copy):\n                self._git_initialize_repo()\n                # Configure borrowing Git objects from the real destination.\n                set_git_alternates(subproject_top)\n                # Save a list of files that were intentionally removed in the generated\n                # project to avoid recreating them during the update.\n                # Files listed in `skip_if_exists` should only be skipped if they exist.\n                # They should even be recreated if deleted intentionally.\n                files_removed = git(\n                    \"diff-tree\",\n                    \"-r\",\n                    \"--diff-filter=D\",\n                    \"--name-only\",\n                    \"HEAD\",\n                    subproject_head,\n                ).splitlines()\n                exclude_plus_removed = list(\n                    set(self.exclude).union(\n                        f\"/{escape_git_path(path)}\"\n                        for path in map(normalize_git_path, files_removed)\n                        if not self.match_skip(Path(path))\n                    )\n                )\n            # Clear last answers cache to load possible answers migration, if\n            # skip_answered flag is not set\n            if self.skip_answered is False:\n                self.answers = AnswersMap(external=self._external_data())\n                with suppress(AttributeError):\n                    del self.subproject.last_answers\n            # Do a normal update in final destination\n            with replace(\n                self,\n                # Don't regenerate intentionally deleted paths\n                exclude=exclude_plus_removed,\n                # Files can change due to the historical diff, and those\n                # changes are not detected in this process, so it's better to\n                # say nothing than lie.\n                # TODO\n                quiet=True,\n            ) as current_worker:\n                current_worker.run_copy()\n                self.answers = current_worker.answers\n                self.answers.external = self._external_data()\n            # Render with the same answers in an empty dir to avoid pollution\n            with replace(\n                self,\n                dst_path=new_copy / subproject_subdir,\n                data={\n                    k: v\n                    for k, v in self.answers.combined.items()\n                    if not k.startswith(\"_\")\n                    and k not in self.answers.hidden\n                    and isinstance(k, JSONSerializable)\n                    and isinstance(v, JSONSerializable)\n                },\n                defaults=True,\n                quiet=True,\n                src_path=self.subproject.template.url,  # type: ignore[union-attr]\n                exclude=exclude_plus_removed,\n                vcs_ref=self.resolved_vcs_ref,\n            ) as new_worker:\n                new_worker.run_copy()\n            with local.cwd(new_copy):\n                self._git_initialize_repo()\n                new_copy_head = git(\"rev-parse\", \"HEAD\").strip()\n            # Extract diff between temporary destination and real destination\n            # with some special handling of newly added files in both the project\n            # and the template.\n            with local.cwd(old_copy):\n                # Configure borrowing Git objects from the real destination and\n                # temporary destination of the new template.\n                set_git_alternates(subproject_top, Path(new_copy))\n                # Create an empty file in the temporary destination when the\n                # same file was added in *both* the project and the temporary\n                # destination of the new template. With this minor change, the\n                # diff between the temporary destination and the real\n                # destination for such files will use the \"update file mode\"\n                # instead of the \"new file mode\" which avoids deleting the file\n                # content previously added in the project.\n                diff_added_cmd = git[\n                    \"diff-tree\", \"-r\", \"--diff-filter=A\", \"--name-only\"\n                ]\n                for filename in (\n                    set(diff_added_cmd(\"HEAD\", subproject_head).splitlines())\n                ) & set(diff_added_cmd(\"HEAD\", new_copy_head).splitlines()):\n                    f = Path(filename)\n                    f.parent.mkdir(parents=True, exist_ok=True)\n                    f.touch((subproject_top / filename).stat().st_mode)\n                    git(\"add\", \"--force\", filename)\n                self._git_commit(\"add new empty files\")\n                # Extract diff between temporary destination and real\n                # destination\n                diff_cmd = git[\n                    \"diff-tree\",\n                    f\"--unified={self.context_lines}\",\n                    \"HEAD\",\n                    subproject_head,\n                ]\n                # Get the list of modified files in the subproject directory\n                # that match the skip-if-exists patterns. These are relative\n                # paths anchored at the Git repo root because they will be used\n                # with `git apply --exclude` later, which expects paths relative\n                # to the repo root. Importantly, the skip-if-exists patterns\n                # are anchored at the subproject root, which may be a\n                # subdirectory of the Git repo, so we need to relativize the\n                # paths accordingly for pattern matching.\n                skip_if_exists_files = [\n                    escape_git_path(f)\n                    for f in map(\n                        normalize_git_path,\n                        diff_cmd(\n                            \"-r\", \"--no-commit-id\", \"--name-only\", subproject_subdir\n                        ).splitlines(),\n                    )\n                    if self.match_skip(Path(f).relative_to(subproject_subdir))\n                ]\n                try:\n                    diff = diff_cmd(\"--inter-hunk-context=-1\")\n                except ProcessExecutionError:\n                    print(\n                        colors.warn\n                        | \"Make sure Git >= 2.24 is installed to improve updates.\",\n                        file=sys.stderr,\n                    )\n                    diff = diff_cmd(\"--inter-hunk-context=0\")\n            compared = dircmp(old_copy, new_copy)\n            # Try to apply cached diff into final destination\n            with local.cwd(subproject_top):\n                apply_cmd = git[\n                    \"apply\",\n                    \"--reject\",\n                    \"--exclude\",\n                    subproject_subdir / self.answers_relpath,\n                ]\n                # Exclude modified files that match the skip-if-exists patterns\n                # to exclude them from the patch application.\n                for filename in skip_if_exists_files:\n                    apply_cmd = apply_cmd[\"--exclude\", filename]\n                ignored_files = git[\"status\", \"--ignored\", \"--porcelain\"]()\n                # returns \"!! file1\\n !! file2\\n\"\n                # adds `--exclude file1 --exclude file2` to `git apply` command\n                for filename in ignored_files.splitlines():\n                    if filename.startswith(\"!! \"):\n                        apply_cmd = apply_cmd[\"--exclude\", filename[3:]]\n                (apply_cmd << diff)(retcode=None)\n                if self.conflict == \"inline\":\n                    conflicted = []\n                    old_path = Path(old_copy)\n                    new_path = Path(new_copy)\n                    status = git(\"status\", \"--porcelain\").strip().splitlines()\n                    for line in status:\n                        # Filter merge rejections (part 1/2)\n                        if not line.startswith(\"?? \"):\n                            continue\n                        # Remove \"?? \" prefix\n                        fname = line[3:]\n                        # Normalize name\n                        fname = normalize_git_path(fname)\n                        # Filter merge rejections (part 2/2)\n                        if not fname.endswith(\".rej\"):\n                            continue\n                        # Remove \".rej\" suffix\n                        fname = fname[:-4]\n                        # Undo possible non-rejected chunks\n                        git(\n                            # Ignore hooks to avoid errors from them or\n                            # issues when .pre-commit-config.yaml is changed\n                            \"-c\",\n                            f\"core.hooksPath={os.devnull}\",\n                            \"checkout\",\n                            \"--\",\n                            fname,\n                        )\n                        # 3-way-merge the file directly\n                        git(\n                            \"merge-file\",\n                            \"-L\",\n                            \"before updating\",\n                            \"-L\",\n                            \"last update\",\n                            \"-L\",\n                            \"after updating\",\n                            fname,\n                            old_path / fname,\n                            new_path / fname,\n                            retcode=None,\n                        )\n                        # Remove rejection witness\n                        Path(f\"{fname}.rej\").unlink()\n                        # The 3-way merge might have resolved conflicts automatically,\n                        # so we need to check if the file contains conflict markers\n                        # before storing the file name for marking it as unmerged after\n                        # the loop.\n                        with Path(fname).open(\"rb\") as conflicts_candidate:\n                            if any(\n                                line.rstrip()\n                                in {\n                                    b\"<<<<<<< before updating\",\n                                    b\">>>>>>> after updating\",\n                                }\n                                for line in conflicts_candidate\n                            ):\n                                conflicted.append(fname)\n                    # We ran `git merge-file` outside of a regular merge operation,\n                    # which means no merge conflict is recorded in the index.\n                    # Only the usual stage 0 is recorded, with the hash of the current\n                    # version.\n                    # We therefore update the index with the missing stages:\n                    # 1 = current (before updating)\n                    # 2 = base (last update)\n                    # 3 = other (after updating)\n                    # See this SO post: https://stackoverflow.com/questions/79309642/\n                    # and Git docs: https://git-scm.com/docs/git-update-index#_using_index_info.\n                    if conflicted:\n                        input_lines = []\n                        for line in (\n                            git(\"ls-files\", \"--stage\", *conflicted).strip().splitlines()\n                        ):\n                            perms_sha_mode, path = line.split(\"\\t\")\n                            perms, sha, _ = perms_sha_mode.split()\n                            input_lines.append(f\"0 {'0' * 40}\\t{path}\")\n                            input_lines.append(f\"{perms} {sha} 2\\t{path}\")\n                            with suppress(ProcessExecutionError):\n                                # The following command will fail\n                                # if the file did not exist in the previous version.\n                                old_sha = git(\n                                    \"hash-object\",\n                                    \"-w\",\n                                    old_path / normalize_git_path(path),\n                                ).strip()\n                                input_lines.append(f\"{perms} {old_sha} 1\\t{path}\")\n                            with suppress(ProcessExecutionError):\n                                # The following command will fail\n                                # if the file was deleted in the latest version.\n                                new_sha = git(\n                                    \"hash-object\",\n                                    \"-w\",\n                                    new_path / normalize_git_path(path),\n                                ).strip()\n                                input_lines.append(f\"{perms} {new_sha} 3\\t{path}\")\n                        (\n                            git[\"update-index\", \"--index-info\"]\n                            << \"\\n\".join(input_lines)\n                        )()\n            # Trigger recursive removal of deleted files in last template version\n            _remove_old_files(subproject_top, compared)\n\n        # Run post-migration tasks\n        with Phase.use(Phase.MIGRATE):\n            self._execute_tasks(\n                self.template.migration_tasks(\"after\", self.subproject.template)  # type: ignore[arg-type]\n            )\n\n    def _git_initialize_repo(self) -> None:\n        \"\"\"Initialize a git repository in the current directory.\"\"\"\n        git = get_git()\n        git(\"init\", retcode=None)\n        git(\"add\", \".\")\n        self._git_commit()\n\n    def _git_commit(self, message: str = \"dumb commit\") -> None:\n        git = get_git()\n        # 1st commit could fail if any pre-commit hook reformats code\n        # 2nd commit uses --no-verify to disable pre-commit-like checks\n        git(\n            \"commit\",\n            \"--allow-empty\",\n            \"-am\",\n            f\"{message} 1\",\n            \"--no-gpg-sign\",\n            retcode=None,\n        )\n        git(\n            \"commit\",\n            \"--allow-empty\",\n            \"-am\",\n            f\"{message} 2\",\n            \"--no-gpg-sign\",\n            \"--no-verify\",\n        )\n\n\ndef run_copy(\n    src_path: str,\n    dst_path: Path | str = \".\",\n    data: dict[str, Any] | None = None,\n    *,\n    answers_file: Path | str | None = None,\n    vcs_ref: str | VcsRef | None = None,\n    settings: Settings | SettingsModel | None = None,\n    exclude: Sequence[str] = (),\n    use_prereleases: bool = False,\n    skip_if_exists: Sequence[str] = (),\n    cleanup_on_error: bool = True,\n    defaults: bool = False,\n    user_defaults: dict[str, Any] | None = None,\n    overwrite: bool = False,\n    pretend: bool = False,\n    quiet: bool = False,\n    unsafe: bool = False,\n    skip_tasks: bool = False,\n) -> Worker:\n    \"\"\"Copy a template to a destination, from zero.\"\"\"\n    with Worker(\n        src_path=src_path,\n        dst_path=Path(dst_path),\n        data=data or {},\n        answers_file=(\n            RelativePath(answers_file)\n            if isinstance(answers_file, str)\n            else answers_file\n        ),\n        vcs_ref=vcs_ref,\n        settings=(\n            SettingsModel(defaults=settings.defaults, trust=settings.trust)\n            if isinstance(settings, Settings)\n            else (settings or SettingsModel.from_file())\n        ),\n        exclude=exclude,\n        use_prereleases=use_prereleases,\n        skip_if_exists=skip_if_exists,\n        cleanup_on_error=cleanup_on_error,\n        defaults=defaults,\n        user_defaults=user_defaults or {},\n        overwrite=overwrite,\n        pretend=pretend,\n        quiet=quiet,\n        unsafe=unsafe,\n        skip_tasks=skip_tasks,\n    ) as worker:\n        worker.run_copy()\n    return worker\n\n\ndef run_recopy(\n    dst_path: Path | str = \".\",\n    data: dict[str, Any] | None = None,\n    *,\n    answers_file: Path | str | None = None,\n    vcs_ref: str | VcsRef | None = None,\n    settings: Settings | SettingsModel | None = None,\n    exclude: Sequence[str] = (),\n    use_prereleases: bool = False,\n    skip_if_exists: Sequence[str] = (),\n    cleanup_on_error: bool = True,\n    defaults: bool = False,\n    user_defaults: dict[str, Any] | None = None,\n    overwrite: bool = False,\n    pretend: bool = False,\n    quiet: bool = False,\n    unsafe: bool = False,\n    skip_answered: bool = False,\n    skip_tasks: bool = False,\n) -> Worker:\n    \"\"\"Update a subproject from its template, discarding subproject evolution.\"\"\"\n    with Worker(\n        dst_path=Path(dst_path),\n        data=data or {},\n        answers_file=(\n            RelativePath(answers_file)\n            if isinstance(answers_file, str)\n            else answers_file\n        ),\n        vcs_ref=vcs_ref,\n        settings=(\n            SettingsModel(defaults=settings.defaults, trust=settings.trust)\n            if isinstance(settings, Settings)\n            else (settings or SettingsModel.from_file())\n        ),\n        exclude=exclude,\n        use_prereleases=use_prereleases,\n        skip_if_exists=skip_if_exists,\n        cleanup_on_error=cleanup_on_error,\n        defaults=defaults,\n        user_defaults=user_defaults or {},\n        overwrite=overwrite,\n        pretend=pretend,\n        quiet=quiet,\n        unsafe=unsafe,\n        skip_answered=skip_answered,\n        skip_tasks=skip_tasks,\n    ) as worker:\n        worker.run_recopy()\n    return worker\n\n\ndef run_update(\n    dst_path: Path | str = \".\",\n    data: dict[str, Any] | None = None,\n    *,\n    answers_file: Path | str | None = None,\n    vcs_ref: str | VcsRef | None = None,\n    settings: Settings | SettingsModel | None = None,\n    exclude: Sequence[str] = (),\n    use_prereleases: bool = False,\n    skip_if_exists: Sequence[str] = (),\n    cleanup_on_error: bool = True,\n    defaults: bool = False,\n    user_defaults: dict[str, Any] | None = None,\n    overwrite: bool = False,\n    pretend: bool = False,\n    quiet: bool = False,\n    conflict: Literal[\"inline\", \"rej\"] = \"inline\",\n    context_lines: PositiveInt = 3,\n    unsafe: bool = False,\n    skip_answered: bool = False,\n    skip_tasks: bool = False,\n) -> Worker:\n    \"\"\"Update a subproject, from its template.\"\"\"\n    with Worker(\n        dst_path=Path(dst_path),\n        data=data or {},\n        answers_file=(\n            RelativePath(answers_file)\n            if isinstance(answers_file, str)\n            else answers_file\n        ),\n        vcs_ref=vcs_ref,\n        settings=(\n            SettingsModel(defaults=settings.defaults, trust=settings.trust)\n            if isinstance(settings, Settings)\n            else (settings or SettingsModel.from_file())\n        ),\n        exclude=exclude,\n        use_prereleases=use_prereleases,\n        skip_if_exists=skip_if_exists,\n        cleanup_on_error=cleanup_on_error,\n        defaults=defaults,\n        user_defaults=user_defaults or {},\n        overwrite=overwrite,\n        pretend=pretend,\n        quiet=quiet,\n        conflict=conflict,\n        context_lines=context_lines,\n        unsafe=unsafe,\n        skip_answered=skip_answered,\n        skip_tasks=skip_tasks,\n    ) as worker:\n        worker.run_update()\n    return worker\n\n\ndef get_update_data(\n    dst_path: Path | str = \".\",\n    answers_file: Path | str | None = None,\n    use_prereleases: bool = False,\n) -> tuple[bool, str, str]:\n    \"\"\"Gets data regarding if a subproject has updates.\n\n    Returns a tuple containing a bool for if the project has an update,\n    a string containing a project's current version, and a string containing\n    the latest version of the template available.\n\n    See [checking a project][checking-a-project].\n    \"\"\"\n    with Worker(\n        dst_path=Path(dst_path),\n        answers_file=(\n            RelativePath(answers_file)\n            if isinstance(answers_file, str)\n            else answers_file\n        ),\n        use_prereleases=use_prereleases,\n    ) as worker:\n        if worker.subproject.template is None or worker.subproject.template.ref is None:\n            raise UserMessageError(\n                \"Cannot check because cannot obtain old template references \"\n                f\"from `{worker.subproject.answers_relpath}`.\"\n            )\n        if worker.template.commit is None:\n            raise UserMessageError(\n                \"Checking is only supported in git-tracked templates.\"\n            )\n        if not worker.subproject.template.version:\n            raise UserMessageError(\n                \"Cannot check: version from last update not detected.\"\n            )\n        if not worker.template.version:\n            raise UserMessageError(\"Cannot check: version from template not detected.\")\n\n        update_available = worker.template.version > worker.subproject.template.version\n        current_version = str(worker.subproject.template.version)\n        latest_version = str(worker.template.version)\n\n    return (update_available, current_version, latest_version)\n\n\ndef _remove_old_files(prefix: Path, cmp: dircmp[str], rm_common: bool = False) -> None:\n    \"\"\"Remove files and directories only found in \"old\" template.\n\n    This is an internal helper method used to process a comparison of 2\n    directories, where the left one is considered the \"old\" one, and the\n    right one is the \"new\" one.\n\n    Then, it will recursively try to remove anything that is only in the old\n    directory.\n\n    Args:\n        prefix:\n            Where we start removing. It can be different from the directories\n            being compared.\n        cmp:\n            The comparison result.\n        rm_common:\n            Should we remove common files and directories?\n    \"\"\"\n    # Gather files and dirs to remove\n    to_rm = []\n    subdirs = {}\n    with suppress(NotADirectoryError, FileNotFoundError):\n        to_rm = cmp.left_only\n        if rm_common:\n            to_rm += cmp.common_files + cmp.common_dirs\n        subdirs = cmp.subdirs\n    # Remove files found only in old template copy\n    for name in to_rm:\n        target = prefix / name\n        if target.is_file():\n            target.unlink()\n        else:\n            # Recurse in dirs totally removed in latest template\n            _remove_old_files(target, dircmp(Path(cmp.left, name), target), True)\n            # Remove subdir if it ends empty\n            with suppress(OSError):\n                target.rmdir()  # Raises if dir not empty\n    # Recurse\n    for key, value in subdirs.items():\n        subdir = prefix / key\n        _remove_old_files(subdir, value)\n        # Remove subdir if it ends empty\n        with suppress(OSError):\n            subdir.rmdir()  # Raises if dir not empty",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 22630,
+        "completion_tokens": 64,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 18,
+          "pi_total_tokens": 22694
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "2f26cd05",
+        "pi_parent_id": "5a92e27e",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082292-dw3UhBnE2sB3OTEToQde",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 9,
+      "timestamp": "2026-12-12T13:32:01.759Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Now I understand the issue better. Looking at the code:\n\n1. The `Template` class has a `_cleanup` method that cleans up the temporary clone directory.\n2. The `Worker` class has `_cleanup_hooks` that gets called when the worker is used as a context manager (in `__exit__`).\n3. When a `Template` is created (in the `template` cached property of `Worker`), its `_cleanup` method is added to `_cleanup_hooks`.\n4. When the worker exits (normally or due to an exception), `_cleanup()` is called which executes all hooks.\n\nHowever, there's an issue: if the process is killed (e.g., SIGKILL, SIGTERM, or the process crashes), the `__exit__` method won't be called, and the cleanup won't happen. The temp directories created by `mkdtemp` in the `clone` function will be left behind.\n\nThe problem is that `mkdtemp` creates directories that persist until explicitly cleaned up. Unlike `TemporaryDirectory` which has some cleanup guarantees, `mkdtemp` has no automatic cleanup.\n\nLet me check how the `clone` function works and if there's a way to improve cleanup. The issue is that when `copier update` is killed before completion, the temp clone directory is not cleaned up.\n\nThe fix should ensure that:\n1. The temporary clone directory is cleaned up as soon as it's no longer needed (not just at the end of the worker context).\n2. Better yet, use `TemporaryDirectory` with a context manager that cleans up immediately when exiting the context.\n\nBut the `Template` class uses `local_abspath` as a cached property, which means the clone is created once and reused. The cleanup is deferred until the worker exits.\n\nLet me think about the best approach:\n\nOption 1: Change `local_abspath` to not be a cached property and use `TemporaryDirectory` context manager. But this would require significant refactoring because the template path is used throughout the code.\n\nOption 2: Keep the current structure but register a cleanup handler (like `atexit`) to clean up temp directories on normal exit. But this won't help with SIGKILL.\n\nOption 3: Use `tempfile.TemporaryDirectory` instead of `mkdtemp` and manage the lifecycle more carefully.\n\nActually, looking at the code more closely:\n- In `_vcs.py`, `clone()` uses `mkdtemp(prefix=f\"{__name__}.clone.\")` and returns the path.\n- In `_template.py`, `local_abspath` calls `clone()` and returns the path.\n- The `Template._cleanup()` method cleans up the temp clone if it exists.\n\nThe issue is that `_cleanup()` is only called when `Worker.__exit__` is called. If the process is killed, this never happens.\n\nA robust solution would be to:\n1. Use `TemporaryDirectory` for the clone, but keep it alive as long as needed.\n2. Or, register the cleanup with `atexit` so it runs on normal exit.\n3. Or, clean up the temp directory immediately after the template is no longer needed.\n\nBut the template is needed throughout the worker's lifetime, so we can't clean it up earlier.\n\nActually, looking at the `Worker` class, it uses the `template` as a cached property, and the cleanup is added to `_cleanup_hooks`. The hooks are called in `__exit__`. This works for normal completion and exceptions, but not for process termination.\n\nFor process termination (SIGTERM, SIGINT, etc.), we could register signal handlers. But SIGKILL cannot be caught.\n\nThe best practical solution is:\n1. Register cleanup with `atexit` for normal exits.\n2. Register signal handlers for SIGTERM, SIGINT to clean up and exit.\n3. This will cover most cases except SIGKILL.\n\nBut wait, the user says \"kill it before it finishes\" - this could be SIGTERM or SIGKILL. If it's SIGKILL, nothing can be done from within Python. However, most CI systems send SIGTERM first, then SIGKILL after a timeout.\n\nLet me check if there's an `atexit` handler or signal handling already.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-325da2c1-a1f2-4a9e-a000-7d135b449c3a",
+          "function_name": "bash",
+          "arguments": {
+            "command": "grep -r \"atexit\\|signal\" /testbed/copier --include=\"*.py\" | grep -v \"__pycache__\" | head -20"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-325da2c1-a1f2-4a9e-a000-7d135b449c3a",
+            "content": "(no output)",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 27770,
+        "completion_tokens": 960,
+        "cached_tokens": 21920,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 901,
+          "pi_total_tokens": 28730
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "7e60e9fc",
+        "pi_parent_id": "9ce23cd2",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082298-4QIZhB7I5RzV236BZzWT",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 10,
+      "timestamp": "2026-12-12T13:32:55.155Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "There's no atexit or signal handling currently. Let me look at the `_vcs.py` `clone` function again and think about the best fix.\n\nThe issue is that `mkdtemp` creates a directory that persists until explicitly removed. The current design relies on the `Worker` context manager to clean up via `_cleanup_hooks`, but this doesn't work if the process is killed.\n\nA few approaches:\n\n1. **Use `TemporaryDirectory` instead of `mkdtemp`**: But `TemporaryDirectory` cleans up when its context exits, which doesn't match the current usage pattern where the directory needs to live for the duration of the worker.\n\n2. **Register cleanup with `atexit`**: This handles normal exit and exceptions, but not SIGKILL.\n\n3. **Register signal handlers**: Handle SIGTERM, SIGINT to clean up and exit gracefully.\n\n4. **Combine approaches**: Use `atexit` + signal handlers + keep the current context manager cleanup.\n\nLet me also check if the temp directory could be cleaned up earlier. Looking at the code, the template's `local_abspath` is used throughout the worker's lifetime, so it can't be cleaned up until the worker is done.\n\nActually, the best approach might be to use `TemporaryDirectory` but keep a reference to it so it doesn't get cleaned up until we want it to. Let me check how `TemporaryDirectory` works.\n\n```python\nwith TemporaryDirectory() as tmpdir:\n    # do stuff\n# tmpdir is cleaned up here\n```\n\nBut we can also use it without a context manager:\n```python\ntmpdir = TemporaryDirectory()\npath = tmpdir.name\n# do stuff\ntmpdir.cleanup()\n```\n\nThis gives us more control. We can create the `TemporaryDirectory` object, store it, and call `cleanup()` when needed.\n\nLet me modify the `clone` function to return a `TemporaryDirectory` object instead of a path, or to use `TemporaryDirectory` internally and register cleanup.\n\nActually, looking at the code again:\n\nIn `_vcs.py`:\n```python\ndef clone(url: str, ref: str = \"HEAD\") -> str:\n    ...\n    location = mkdtemp(prefix=f\"{__name__}.clone.\")\n    ...\n    return location\n```\n\nIn `_template.py`:\n```python\n@cached_property\ndef local_abspath(self) -> Path:\n    ...\n    result = Path(\n        clone(\n            self.url_expanded,\n            self.ref or get_latest_tag(self.url_expanded, self.use_prereleases),\n        )\n    )\n    ...\n```\n\nThe `Template._cleanup()` method:\n```python\ndef _cleanup(self) -> None:\n    if temp_clone := self._temp_clone():\n        if sys.version_info >= (3, 12):\n            rmtree(\n                temp_clone,\n                ignore_errors=False,\n                onexc=handle_remove_readonly,\n            )\n        else:\n            rmtree(\n                temp_clone,\n                ignore_errors=False,\n                onerror=handle_remove_readonly,\n            )\n```\n\nThe fix should be to:\n1. Use `TemporaryDirectory` instead of `mkdtemp` in `clone()`.\n2. Store the `TemporaryDirectory` object somewhere so it can be cleaned up.\n3. Register cleanup with `atexit` and signal handlers.\n\nBut the `clone` function is a standalone function, and the `Template` class uses it. We need to pass the `TemporaryDirectory` object back to the caller.\n\nLet me think about a cleaner approach. The `Template` class could create the `TemporaryDirectory` itself and store it as an instance variable.\n\nActually, looking at the code, the `Template` class already has `_cleanup()` method. We could modify `local_abspath` to use `TemporaryDirectory` and store it, then clean it up in `_cleanup()`.\n\nLet me implement this:\n\n1. In `_vcs.py`, modify `clone` to optionally return a `TemporaryDirectory` object or accept a callback.\n2. In `_template.py`, modify `local_abspath` to create a `TemporaryDirectory` and store it.\n3. Add `atexit` and signal handlers to ensure cleanup.\n\nBut wait, the `Template` class is a dataclass with `cached_property`. We can't easily add instance variables after creation. However, we can use `object.__setattr__` or add a field.\n\nActually, looking at the `Template` class, it's a `@dataclass` with fields `url`, `ref`, `use_prereleases`. The `local_abspath` is a `cached_property`. We could add a private field to store the `TemporaryDirectory`.\n\nLet me look at the `Template` class definition again:\n\n```python\n@dataclass\nclass Template:\n    url: str\n    ref: str | None = None\n    use_prereleases: bool = False\n```\n\nWe could add a field like `_temp_dir: TemporaryDirectory | None = field(default=None, init=False, repr=False)`.\n\nBut `cached_property` doesn't allow setting instance attributes easily. We could use a regular property with a backing attribute.\n\nAlternatively, we could change the approach: instead of modifying `Template`, modify the `clone` function to use `TemporaryDirectory` and register its cleanup with `atexit` immediately. This way, even if the process is killed (but not SIGKILL), the cleanup will run.\n\nLet me check if `atexit` runs on SIGTERM/SIGINT. By default, Python's `atexit` handlers run on normal exit and when `sys.exit()` is called, but NOT on signals like SIGTERM/SIGINT unless a signal handler is registered that calls `sys.exit()`.\n\nSo the complete solution would be:\n1. Use `TemporaryDirectory` in `clone()`.\n2. Register the `TemporaryDirectory.cleanup` with `atexit`.\n3. Register signal handlers for SIGTERM, SIGINT that call `sys.exit()`.\n\nBut there's a problem: if we register cleanup with `atexit` in `clone()`, and the `Template` object is created but the worker fails before the context manager exits, the cleanup will still run at process exit. This is good!\n\nHowever, we need to be careful: if multiple `clone()` calls are made (e.g., for multiple templates), we need to track all of them.\n\nActually, looking at the code, each `Worker` creates one `Template` (for the main template) and possibly one for the subproject template. So there could be multiple temp directories.\n\nLet me implement a solution:\n\n1. Create a module-level list to track all temporary directories.\n2. In `clone()`, create a `TemporaryDirectory`, register its cleanup with `atexit`, and add it to the tracking list.\n3. Register signal handlers that call `sys.exit()` to trigger `atexit` handlers.\n\nBut wait, the `TemporaryDirectory` object's `cleanup()` method is idempotent, so calling it multiple times is fine.\n\nLet me write the fix:\n\nIn `_vcs.py`:\n```python\nimport atexit\nimport signal\nimport sys\nfrom tempfile import TemporaryDirectory\n\n# Track all temporary directories for cleanup\n_temp_dirs: list[TemporaryDirectory] = []\n_cleanup_registered = False\n\ndef _register_cleanup() -> None:\n    global _cleanup_registered\n    if _cleanup_registered:\n        return\n    \n    def _cleanup_all() -> None:\n        for tmpdir in _temp_dirs:\n            tmpdir.cleanup()\n    \n    atexit.register(_cleanup_all)\n    \n    def _signal_handler(signum, frame):\n        sys.exit(1)\n    \n    signal.signal(signal.SIGTERM, _signal_handler)\n    signal.signal(signal.SIGINT, _signal_handler)\n    \n    _cleanup_registered = True\n\ndef clone(url: str, ref: str = \"HEAD\") -> str:\n    _register_cleanup()\n    ...\n    tmpdir = TemporaryDirectory(prefix=f\"{__name__}.clone.\")\n    _temp_dirs.append(tmpdir)\n    location = tmpdir.name\n    ...\n    return location\n```\n\nBut there's an issue: if `clone()` is called multiple times, we'll have multiple `TemporaryDirectory` objects. The `atexit` handler will clean them all up. This is fine.\n\nHowever, the current `_cleanup()` method in `Template` also tries to clean up. We should make sure they don't conflict. The `TemporaryDirectory.cleanup()` method is idempotent, so it's okay if both try to clean up.\n\nBut there's another issue: the `Template._cleanup()` method uses `rmtree` with special error handling for read-only files on Windows. `TemporaryDirectory.cleanup()` might not handle this the same way.\n\nLet me check what `TemporaryDirectory.cleanup()` does:\n\n```python\ndef cleanup(self, *, ignore_errors=False):\n    \"\"\"Cleanup the temporary directory.\"\"\"\n    self._rmtree(self.name)\n```\n\nAnd `_rmtree` is `shutil.rmtree` with some error handling. On Windows, it might have issues with read-only files.\n\nThe current code in `_template.py`:\n```python\ndef _cleanup(self) -> None:\n    if temp_clone := self._temp_clone():\n        if sys.version_info >= (3, 12):\n            rmtree(\n                temp_clone,\n                ignore_errors=False,\n                onexc=handle_remove_readonly,\n            )\n        else:\n            rmtree(\n                temp_clone,\n                ignore_errors=False,\n                onerror=handle_remove_readonly,\n            )\n```\n\nIt uses a custom `handle_remove_readonly` function. Let me check what that does.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-641a1c68-f6cc-4ee7-a449-5269671bf2d5",
+          "function_name": "bash",
+          "arguments": {
+            "command": "grep -n \"handle_remove_readonly\" /testbed/copier/_tools.py"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-641a1c68-f6cc-4ee7-a449-5269671bf2d5",
+            "content": "153:def handle_remove_readonly(",
+            "extra": {
+              "tool_name": "bash",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 28749,
+        "completion_tokens": 2123,
+        "cached_tokens": 26304,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 2081,
+          "pi_total_tokens": 30872
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "66b42610",
+        "pi_parent_id": "a1759652",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082327-qaBDWaReIqRwnWQf0uCL",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 11,
+      "timestamp": "2026-12-12T13:33:00.959Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Let me read the `handle_remove_readonly` function.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-816b9b5a-7285-410f-bdd6-cab16879c0b5",
+          "function_name": "read",
+          "arguments": {
+            "path": "/testbed/copier/_tools.py",
+            "offset": 150,
+            "limit": 30
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-816b9b5a-7285-410f-bdd6-cab16879c0b5",
+            "content": "return original_str\n\n\ndef handle_remove_readonly(\n    func: Callable[[str], None],\n    path: str,\n    # TODO: Change this union to simply `BaseException` when Python 3.11 support is dropped\n    exc: BaseException | tuple[type[BaseException], BaseException, TracebackType],\n) -> None:\n    \"\"\"Handle errors when trying to remove read-only files through `shutil.rmtree`.\n\n    On Windows, `shutil.rmtree` does not handle read-only files very well. This handler\n    makes sure the given file is writable, then re-execute the given removal function.\n\n    Arguments:\n        func: An OS-dependant function used to remove a file.\n        path: The path to the file to remove.\n        exc: An exception (Python >= 3.12) or `sys.exc_info()` object.\n    \"\"\"\n    # TODO: Change to `excvalue = exc` when Python 3.11 support is dropped\n    excvalue = cast(OSError, exc if isinstance(exc, BaseException) else exc[1])\n\n    if func in (os.rmdir, os.remove, os.unlink) and excvalue.errno == errno.EACCES:\n        Path(path).chmod(stat.S_IRWXU | stat.S_IRWXG | stat.S_IRWXO)  # 0777\n        func(path)\n    else:\n        raise\n\n\n_re_whitespace = re.compile(r\"^\\s+|\\s+$\")\n\n[107 more lines in file. Use offset=180 to continue.]",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 30898,
+        "completion_tokens": 68,
+        "cached_tokens": 30688,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 12,
+          "pi_total_tokens": 30966
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "b5f04870",
+        "pi_parent_id": "dfd03d9a",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082377-ZodQUy303kI60x52aMJi",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 12,
+      "timestamp": "2026-12-12T13:33:11.904Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Now I understand. The `handle_remove_readonly` function handles Windows read-only files. `TemporaryDirectory.cleanup()` might not use this handler by default.\n\nLooking at Python's `tempfile.TemporaryDirectory` implementation, it uses `shutil.rmtree` with a custom error handler starting from Python 3.10+. But the custom handler might not be the same as `handle_remove_readonly`.\n\nActually, let me check the Python version requirements for copier. The issue mentions Python 3.12.x, 3.13.11. So we can assume Python 3.12+.\n\nIn Python 3.12+, `TemporaryDirectory.cleanup()` uses `shutil.rmtree` with `onexc` parameter. But the default handler might not handle read-only files on Windows the same way.\n\nA better approach might be to:\n1. Keep using `mkdtemp` but register a custom cleanup function with `atexit` that uses `handle_remove_readonly`.\n2. Register signal handlers to trigger cleanup on SIGTERM/SIGINT.\n\nLet me implement this approach. It's less invasive and preserves the existing Windows read-only file handling.\n\nHere's my plan:\n1. In `_vcs.py`, create a module-level list to track temp directories.\n2. In `clone()`, register the temp directory for cleanup.\n3. Register `atexit` and signal handlers to clean up all tracked temp directories.\n4. The cleanup function will use the same `rmtree` with `handle_remove_readonly` as the current `_cleanup()` method.\n\nLet me implement this.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-f2056f15-3b2d-44f3-a151-b2b70bfa179c",
+          "function_name": "read",
+          "arguments": {
+            "path": "/testbed/copier/_vcs.py"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-f2056f15-3b2d-44f3-a151-b2b70bfa179c",
+            "content": "\"\"\"Utilities related to VCS.\"\"\"\n\nfrom __future__ import annotations\n\nimport re\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\n\nGIT_USER_NAME = \"Copier\"\nGIT_USER_EMAIL = \"copier@copier\"\n\n\nclass _PathStr(str):\n    \"\"\"A string that represents a path.\"\"\"\n\n\ndef get_git(context_dir: OptStrOrPath = None) -> LocalCommand:\n    \"\"\"Gets `git` command, or fails if it's not available.\"\"\"\n    command = local[\"git\"].with_env(\n        GIT_AUTHOR_NAME=GIT_USER_NAME,\n        GIT_AUTHOR_EMAIL=GIT_USER_EMAIL,\n        GIT_COMMITTER_NAME=GIT_USER_NAME,\n        GIT_COMMITTER_EMAIL=GIT_USER_EMAIL,\n    )\n    if context_dir:\n        command = command[\"-C\", context_dir]\n    return command\n\n\ndef get_git_version() -> Version:\n    \"\"\"Get the installed git version.\"\"\"\n    git = get_git()\n\n    return Version(re.findall(r\"\\d+\\.\\d+(?:\\.\\d+)?\", git(\"version\"))[0])\n\n\nGIT_PREFIX = (\"git@\", \"git://\", \"git+\", \"https://github.com/\", \"https://gitlab.com/\")\nGIT_POSTFIX = \".git\"\nREPLACEMENTS = (\n    (re.compile(r\"^gh:/?(.*\\.git)$\"), r\"https://github.com/\\1\"),\n    (re.compile(r\"^gh:/?(.*)$\"), r\"https://github.com/\\1.git\"),\n    (re.compile(r\"^gl:/?(.*\\.git)$\"), r\"https://gitlab.com/\\1\"),\n    (re.compile(r\"^gl:/?(.*)$\"), r\"https://gitlab.com/\\1.git\"),\n)\n\n\ndef is_git_repo_root(path: StrOrPath) -> bool:\n    \"\"\"Indicate if a given path is a git repo root directory.\"\"\"\n    try:\n        return (\n            Path(\n                get_git()(\"-C\", path, \"rev-parse\", \"--show-toplevel\").strip()\n            ).resolve()\n            == Path(path).resolve()\n        )\n    except (OSError, ProcessExecutionError):\n        return False\n\n\ndef is_in_git_repo(path: StrOrPath) -> bool:\n    \"\"\"Indicate if a given path is in a git repo directory.\"\"\"\n    try:\n        get_git()(\"-C\", path, \"rev-parse\", \"--show-toplevel\")\n        return True\n    except (OSError, ProcessExecutionError):\n        return False\n\n\ndef is_git_shallow_repo(path: StrOrPath) -> bool:\n    \"\"\"Indicate if a given path is a git shallow repo directory.\"\"\"\n    try:\n        return (\n            get_git()(\"-C\", path, \"rev-parse\", \"--is-shallow-repository\").strip()\n            == \"true\"\n        )\n    except (OSError, ProcessExecutionError):\n        return False\n\n\ndef is_git_bundle(path: Path) -> bool:\n    \"\"\"Indicate if a path is a valid git bundle.\"\"\"\n    with suppress(OSError):\n        path = path.resolve()\n    with TemporaryDirectory(prefix=f\"{__name__}.is_git_bundle.\") as dirname:\n        with local.cwd(dirname):\n            get_git()(\"init\")\n            return bool(get_git()[\"bundle\", \"verify\", path] & TF)\n\n\ndef get_repo(url: str) -> str | None:\n    \"\"\"Transform `url` into a git-parseable origin URL.\n\n    Args:\n        url:\n            Valid examples:\n\n            - gh:copier-org/copier\n            - gl:copier-org/copier\n            - git@github.com:copier-org/copier.git\n            - git+https://mywebsiteisagitrepo.example.com/\n            - /local/path/to/git/repo\n            - /local/path/to/git/bundle/file.bundle\n            - ~/path/to/git/repo\n            - ~/path/to/git/repo.bundle\n    \"\"\"\n    for pattern, replacement in REPLACEMENTS:\n        url = re.sub(pattern, replacement, url)\n\n    if url.endswith(GIT_POSTFIX) or url.startswith(GIT_PREFIX):\n        if url.startswith(\"git+\"):\n            return url[4:]\n        if url.startswith(\"https://\") and not url.endswith(GIT_POSTFIX):\n            return \"\".join((url, GIT_POSTFIX))\n        return url\n\n    url_path = Path(url)\n    if url.startswith(\"~\"):\n        url_path = url_path.expanduser()\n\n    if is_git_repo_root(url_path) or is_git_bundle(url_path):\n        return _PathStr(url_path.as_posix())\n\n    return None\n\n\ndef get_latest_tag(url: str, use_prereleases: OptBool = False) -> str:\n    \"\"\"Get latest git tag, sorted by PEP 440.\n\n    Args:\n        url:\n            Git-parseable URL of the repo. As returned by\n            [get_repo][copier.vcs.get_repo].\n        use_prereleases:\n            If `False`, skip prerelease git tags.\n\n    Returns:\n        The latest git tag, or `HEAD` if no valid tags are found.\n    \"\"\"\n    # For local Git repos, `git ls-remote` requires an absolute path to work correctly,\n    # it behaves unexpectedly with some relative paths, especially with parent path\n    # traversal.\n    #\n    # See:\n    # - https://github.com/copier-org/copier/issues/2589\n    # - https://stackoverflow.com/q/59981939\n    if isinstance(url, _PathStr):\n        url = Path(url).resolve().as_posix()\n    git = get_git()\n    all_tags = (\n        tag.split(\"\\t\", 1)[1].removeprefix(\"refs/tags/\")\n        for tag in git(\"ls-remote\", \"--tags\", \"--refs\", url).splitlines()\n    )\n    all_tags = (tag for tag in all_tags if valid_version(tag))\n    if not use_prereleases:\n        all_tags = (tag for tag in all_tags if not version.parse(tag).is_prerelease)\n    sorted_tags = sorted(all_tags, key=version.parse, reverse=True)\n    try:\n        return str(sorted_tags[0])\n    except IndexError:\n        print(\n            colors.warn | \"No git tags found in template; using HEAD as ref\",\n            file=sys.stderr,\n        )\n        return \"HEAD\"\n\n\ndef clone(url: str, ref: str = \"HEAD\") -> str:\n    \"\"\"Clone repo into some temporary destination.\n\n    Includes dirty changes for local templates by copying into a temp\n    directory and applying a wip commit there.\n\n    Args:\n        url:\n            Git-parseable URL of the repo. As returned by\n            [get_repo][copier.vcs.get_repo].\n        ref:\n            Reference to checkout. For Git repos, defaults to `HEAD`.\n    \"\"\"\n    git = get_git()\n    git_version = get_git_version()\n    location = mkdtemp(prefix=f\"{__name__}.clone.\")\n    _clone = git[\"clone\", \"--no-checkout\", url, location]\n    # Faster clones if possible\n    if git_version >= Version(\"2.27\"):\n        if url_match := re.match(\"(file://)?(.*)\", url):\n            file_url = url_match.groups()[-1]\n        else:\n            file_url = url\n        if is_git_shallow_repo(file_url):\n            warn(\n                f\"The repository '{url}' is a shallow clone, this might lead to unexpected \"\n                \"failure or unusually high resource consumption.\",\n                ShallowCloneWarning,\n            )\n        else:\n            _clone = _clone[\"--filter=blob:none\"]\n    _clone()\n    # Include dirty changes if checking out a local HEAD\n    url_abspath = Path(url).absolute()\n    if ref == \"HEAD\" and url_abspath.is_dir():\n        is_dirty = False\n        with local.cwd(url):\n            is_dirty = bool(git(\"status\", \"--porcelain\").strip())\n        if is_dirty:\n            with local.cwd(location):\n                git(\"--git-dir=.git\", f\"--work-tree={url_abspath}\", \"add\", \"-A\")\n                git(\n                    \"--git-dir=.git\",\n                    f\"--work-tree={url_abspath}\",\n                    \"commit\",\n                    \"-m\",\n                    \"Copier automated commit for draft changes\",\n                    \"--no-verify\",\n                    \"--no-gpg-sign\",\n                )\n                warn(\n                    \"Dirty template changes included automatically.\",\n                    DirtyLocalWarning,\n                )\n\n    with local.cwd(location):\n        ## The `git checkout -f <ref>` command doesn't works when repo is local, dirty\n        ## and core.fsmonitor is enabled\n        ## ref: https://github.com/copier-org/copier/issues/1887\n        git(\"-c\", \"core.fsmonitor=false\", \"checkout\", \"-f\", ref)\n        git(\"submodule\", \"update\", \"--checkout\", \"--init\", \"--recursive\", \"--force\")\n\n    return location\n\n\ndef valid_version(version_: str) -> bool:\n    \"\"\"Tell if a string is a valid [PEP 440][] version specifier.\n\n    [PEP 440]: https://peps.python.org/pep-0440/\n    \"\"\"\n    try:\n        version.parse(version_)\n    except InvalidVersion:\n        return False\n    return True",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 31326,
+        "completion_tokens": 369,
+        "cached_tokens": 30688,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 335,
+          "pi_total_tokens": 31695
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "4bee3ef1",
+        "pi_parent_id": "38f3e576",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082383-UfYYIHQ1Lr5mHxuKFS7g",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 13,
+      "timestamp": "2026-12-12T13:33:20.114Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Now I need to modify the `_vcs.py` file to:\n1. Track all temporary directories created by `clone()`.\n2. Register cleanup handlers with `atexit` and signal handlers.\n\nLet me also check the `_tools.py` for the `handle_remove_readonly` function import path.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-c669b29e-fa0d-4cf3-a3c8-d6c9e0591bf6",
+          "function_name": "read",
+          "arguments": {
+            "path": "/testbed/copier/_tools.py",
+            "limit": 50,
+            "offset": 1
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-c669b29e-fa0d-4cf3-a3c8-d6c9e0591bf6",
+            "content": "\"\"\"Some utility functions.\"\"\"\n\nfrom __future__ import annotations\n\nimport errno\nimport os\nimport platform\nimport re\nimport stat\nimport sys\nfrom collections.abc import Callable, Iterator\nfrom contextlib import suppress\nfrom decimal import Decimal\nfrom enum import Enum\nfrom importlib.metadata import version\nfrom pathlib import Path\nfrom types import TracebackType\nfrom typing import Any, Literal, TextIO, TypeVar, cast\n\nimport colorama\nfrom packaging.version import Version\nfrom pathspec.patterns.gitwildmatch import GitWildMatchPattern\nfrom pydantic import StrictBool\n\ncolorama.just_fix_windows_console()\n\n\nclass Style:\n    \"\"\"Common color styles.\"\"\"\n\n    OK = [colorama.Fore.GREEN, colorama.Style.BRIGHT]\n    WARNING = [colorama.Fore.YELLOW, colorama.Style.BRIGHT]\n    IGNORE = [colorama.Fore.CYAN]\n    DANGER = [colorama.Fore.RED, colorama.Style.BRIGHT]\n    RESET = [colorama.Fore.RESET, colorama.Style.RESET_ALL]\n\n\nINDENT = \" \" * 2\nHLINE = \"-\" * 42\n\nOS: Literal[\"linux\", \"macos\", \"windows\"] | None = cast(\n    Any,\n    {\n        \"Linux\": \"linux\",\n        \"Darwin\": \"macos\",\n        \"Windows\": \"windows\",\n    }.get(platform.system()),\n)\n\n\n\n[236 more lines in file. Use offset=51 to continue.]",
+            "extra": {
+              "tool_name": "read",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 33841,
+        "completion_tokens": 115,
+        "cached_tokens": 30688,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 61,
+          "pi_total_tokens": 33956
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "70fb13f7",
+        "pi_parent_id": "b53b6b47",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082395-B3NpM258vQV9RxW3rRJu",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 14,
+      "timestamp": "2026-12-12T13:33:30.563Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "Now I have a good understanding. Let me create the fix. I'll modify `_vcs.py` to track temp directories and register cleanup handlers.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-62d42f25-4a9e-4d38-94f1-6d3a8af6f680",
+          "function_name": "edit",
+          "arguments": {
+            "path": "/testbed/copier/_vcs.py",
+            "edits": "[{\"oldText\": \"\"\"Utilities related to VCS.\\\"\\\"\\\"\n\nfrom __future__ import annotations\n\nimport re\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\"\"\", \"newText\": \"\"\"Utilities related to VCS.\\\"\\\"\\\"\n\nfrom __future__ import annotations\n\nimport atexit\nimport re\nimport signal\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._tools import handle_remove_readonly\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\"\"\"}]"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-62d42f25-4a9e-4d38-94f1-6d3a8af6f680",
+            "content": "Validation failed for tool \"edit\":\n  - edits.0: expected object, got string\n\nReceived arguments:\n{\n  \"path\": \"/testbed/copier/_vcs.py\",\n  \"edits\": \"[{\\\"oldText\\\": \\\"\\\"\\\"Utilities related to VCS.\\\\\\\"\\\\\\\"\\\\\\\"\\n\\nfrom __future__ import annotations\\n\\nimport re\\nimport sys\\nfrom contextlib import suppress\\nfrom pathlib import Path\\nfrom tempfile import TemporaryDirectory, mkdtemp\\nfrom warnings import warn\\n\\nfrom packaging import version\\nfrom packaging.version import InvalidVersion, Version\\nfrom plumbum import TF, ProcessExecutionError, colors, local\\nfrom plumbum.machines import LocalCommand\\n\\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\\\"\\\"\\\", \\\"newText\\\": \\\"\\\"\\\"Utilities related to VCS.\\\\\\\"\\\\\\\"\\\\\\\"\\n\\nfrom __future__ import annotations\\n\\nimport atexit\\nimport re\\nimport signal\\nimport sys\\nfrom contextlib import suppress\\nfrom pathlib import Path\\nfrom tempfile import TemporaryDirectory, mkdtemp\\nfrom warnings import warn\\n\\nfrom packaging import version\\nfrom packaging.version import InvalidVersion, Version\\nfrom plumbum import TF, ProcessExecutionError, colors, local\\nfrom plumbum.machines import LocalCommand\\n\\nfrom ._tools import handle_remove_readonly\\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\\\"\\\"\\\"}]\"\n}",
+            "extra": {
+              "tool_name": "edit",
+              "is_error": true
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 34293,
+        "completion_tokens": 341,
+        "cached_tokens": 30688,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 30,
+          "pi_total_tokens": 34634
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "4596e30d",
+        "pi_parent_id": "f009072f",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082402-30XpiIcjEIG6TCVFPxmp",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 15,
+      "timestamp": "2026-12-12T13:33:38.880Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "The edit tool expects a different format. Let me try again with proper JSON.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-095bb57e-a48e-4dc3-b1a5-e6a0aeb641fc",
+          "function_name": "edit",
+          "arguments": {
+            "path": "/testbed/copier/_vcs.py",
+            "edits": "[{\"oldText\": \"\"\"Utilities related to VCS.\\\"\\\"\\\"\n\nfrom __future__ import annotations\n\nimport re\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\"\"\", \"newText\": \"\"\"Utilities related to VCS.\\\"\\\"\\\"\n\nfrom __future__ import annotations\n\nimport atexit\nimport re\nimport signal\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._tools import handle_remove_readonly\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\"}]"
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-095bb57e-a48e-4dc3-b1a5-e6a0aeb641fc",
+            "content": "Validation failed for tool \"edit\":\n  - edits.0: expected object, got string\n\nReceived arguments:\n{\n  \"path\": \"/testbed/copier/_vcs.py\",\n  \"edits\": \"[{\\\"oldText\\\": \\\"\\\"\\\"Utilities related to VCS.\\\\\\\"\\\\\\\"\\\\\\\"\\n\\nfrom __future__ import annotations\\n\\nimport re\\nimport sys\\nfrom contextlib import suppress\\nfrom pathlib import Path\\nfrom tempfile import TemporaryDirectory, mkdtemp\\nfrom warnings import warn\\n\\nfrom packaging import version\\nfrom packaging.version import InvalidVersion, Version\\nfrom plumbum import TF, ProcessExecutionError, colors, local\\nfrom plumbum.machines import LocalCommand\\n\\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\\\"\\\"\\\", \\\"newText\\\": \\\"\\\"\\\"Utilities related to VCS.\\\\\\\"\\\\\\\"\\\\\\\"\\n\\nfrom __future__ import annotations\\n\\nimport atexit\\nimport re\\nimport signal\\nimport sys\\nfrom contextlib import suppress\\nfrom pathlib import Path\\nfrom tempfile import TemporaryDirectory, mkdtemp\\nfrom warnings import warn\\n\\nfrom packaging import version\\nfrom packaging.version import InvalidVersion, Version\\nfrom plumbum import TF, ProcessExecutionError, colors, local\\nfrom plumbum.machines import LocalCommand\\n\\nfrom ._tools import handle_remove_readonly\\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning\\\"}]\"\n}",
+            "extra": {
+              "tool_name": "edit",
+              "is_error": true
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 34985,
+        "completion_tokens": 326,
+        "cached_tokens": 30688,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 16,
+          "pi_total_tokens": 35311
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "b3220173",
+        "pi_parent_id": "1cc55e62",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082411-yv94TshaCzurc3NLGUqH",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 16,
+      "timestamp": "2026-12-12T13:33:53.011Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "reasoning_content": "It seems the edit tool expects a different format. Let me try with the correct format - maybe the issue is with the quotes.",
+      "tool_calls": [
+        {
+          "tool_call_id": "call-780178f7-59cc-48c7-bd43-81f82dc3a95d",
+          "function_name": "edit",
+          "arguments": {
+            "path": "/testbed/copier/_vcs.py",
+            "edits": [
+              {
+                "oldText": "from __future__ import annotations\n\nimport re\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning",
+                "newText": "from __future__ import annotations\n\nimport atexit\nimport re\nimport signal\nimport sys\nfrom contextlib import suppress\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory, mkdtemp\nfrom warnings import warn\n\nfrom packaging import version\nfrom packaging.version import InvalidVersion, Version\nfrom plumbum import TF, ProcessExecutionError, colors, local\nfrom plumbum.machines import LocalCommand\n\nfrom ._tools import handle_remove_readonly\nfrom ._types import OptBool, OptStrOrPath, StrOrPath\nfrom .errors import DirtyLocalWarning, ShallowCloneWarning"
+              }
+            ]
+          }
+        }
+      ],
+      "observation": {
+        "results": [
+          {
+            "source_call_id": "call-780178f7-59cc-48c7-bd43-81f82dc3a95d",
+            "content": "Successfully replaced 1 block(s) in /testbed/copier/_vcs.py.",
+            "extra": {
+              "tool_name": "edit",
+              "is_error": false
+            }
+          }
+        ]
+      },
+      "metrics": {
+        "prompt_tokens": 35660,
+        "completion_tokens": 323,
+        "cached_tokens": 35072,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 26,
+          "pi_total_tokens": 35983
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "c103117f",
+        "pi_parent_id": "4766db0c",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": "gen-1797082422-apg50SCnC5q8nbseVy00",
+        "response_model": null,
+        "stop_reason": "toolUse",
+        "raw_stop_reason": "tool_calls"
+      }
+    },
+    {
+      "step_id": 17,
+      "timestamp": "2026-12-12T13:33:59.739Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "06b7764c",
+        "pi_parent_id": "ab100e69",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 18,
+      "timestamp": "2026-12-12T13:34:05.401Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "783cb767",
+        "pi_parent_id": "9df54b81",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 19,
+      "timestamp": "2026-12-12T13:34:11.340Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "d30df09d",
+        "pi_parent_id": "bb6b7e6d",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    },
+    {
+      "step_id": 20,
+      "timestamp": "2026-12-12T13:34:22.851Z",
+      "source": "agent",
+      "model_name": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "message": "",
+      "metrics": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "extra": {
+          "cache_write_tokens": 0,
+          "reasoning_tokens": 0,
+          "pi_total_tokens": 0
+        }
+      },
+      "llm_call_count": 1,
+      "extra": {
+        "pi_event_id": "3802c0c4",
+        "pi_parent_id": "476456d5",
+        "provider": "openrouter",
+        "api": "openai-completions",
+        "response_id": null,
+        "response_model": null,
+        "stop_reason": "error",
+        "raw_stop_reason": null
+      }
+    }
+  ],
+  "final_metrics": {
+    "total_prompt_tokens": 315592,
+    "total_completion_tokens": 5289,
+    "total_cached_tokens": 249888,
+    "total_steps": 20,
+    "extra": {
+      "cache_write_tokens": 0,
+      "reasoning_tokens": 3806,
+      "pi_total_tokens": 320881
+    }
+  }
+}

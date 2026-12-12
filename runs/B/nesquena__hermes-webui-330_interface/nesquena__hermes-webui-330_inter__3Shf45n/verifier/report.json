@@ -1,0 +1,17 @@
+{
+  "fail_to_pass": {
+    "tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_1_and_chat_ready_marks_completed": "FAILED",
+    "tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_true_and_chat_ready_marks_completed": "FAILED",
+    "tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_yes_and_chat_ready_marks_completed": "FAILED",
+    "tests/test_sprint39.py::TestApplyOnboardingKeySync::test_api_key_set_in_os_environ_after_apply": "FAILED"
+  },
+  "pass_to_pass": {
+    "tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_settings_completed_still_works_without_env_var": "PASSED",
+    "tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_set_but_not_chat_ready_does_not_skip": "PASSED",
+    "tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_unset_leaves_default_false": "PASSED",
+    "tests/test_sprint39.py::TestApplyOnboardingKeySync::test_no_key_provided_does_not_set_environ": "PASSED"
+  },
+  "fail_to_pass_ok": false,
+  "pass_to_pass_ok": true,
+  "resolved": false
+}

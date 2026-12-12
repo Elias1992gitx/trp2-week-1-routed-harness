@@ -1,0 +1,24 @@
+Skipping image OS validation for hb__2afc6f7942392f324530d47458610a33: docker inspect returned 1
+Running command: set -euo pipefail; curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | env -u NODE_VERSION bash && export NVM_DIR="$HOME/.nvm" && \. "$NVM_DIR/nvm.sh" || true && command -v nvm &>/dev/null || { echo 'Error: NVM failed to load' >&2; exit 1; } && nvm install 22 && nvm alias default 22 && npm -v && npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0 && pi --version
+Command outputs captured
+docker compose cp failed; retrying upload with tar stream: Docker compose command failed for environment sigma67__ytmusicapi-909_interface. Command: docker compose --project-name sigma67__ytmusicapi-909_interfac__nyfkc7v__env --project-directory /Users/mac/.cache/harbor/tasks/packages/swe-rebench/sigma67__ytmusicapi-909_interface/0ae897d34831274cdc8d8d25139898c0ef06074dc5c72982fac63b3123af9988/environment -f /private/var/folders/_j/myts71ld2pl7dtj_sxp75fcc0000gn/T/tmpg1gskra8/sigma67__ytmusicapi-909_interfac__nYfkC7v__env-docker-compose-resources.json -f /Users/mac/.local/share/uv/tools/harbor/lib/python3.15/site-packages/harbor/environments/docker/docker-compose-build.yaml -f /private/var/folders/_j/myts71ld2pl7dtj_sxp75fcc0000gn/T/tmpwokaasmk/docker-compose-environment.json -f /private/var/folders/_j/myts71ld2pl7dtj_sxp75fcc0000gn/T/tmprvsvogtp/docker-compose-mounts.json cp /Users/mac/Documents/tenx-academy/trp2-week-1/routed-harness/plugin/. main:/tmp/routed-harness/plugin. Return code: 1. Stdout:  sigma67__ytmusicapi-909_interfac__nyfkc7v__env-main-1 Copying /Users/mac/Documents/tenx-academy/trp2-week-1/routed-harness/plugin/. to sigma67__ytmusicapi-909_interfac__nyfkc7v__env-main-1:/tmp/routed-harness/plugin
+Error response from daemon: Could not find the file /tmp/routed-harness in container df377913954d88456ee22e7673f71ab91a5fb3653fe8376af9f2ff9b7e815f04
+. Stderr: None. 
+Running command: chmod -R a+rX /tmp/routed-harness
+Command outputs captured
+Running command: mkdir -p /tmp/harbor-pi-agent && chmod 700 /tmp/harbor-pi-agent
+Command outputs captured
+Running command: pi_instruction_686d77dc363e4093b384933338358826="$PI_INSTRUCTION_686D77DC363E4093B384933338358826"; unset PI_INSTRUCTION_686D77DC363E4093B384933338358826; . ~/.nvm/nvm.sh; mkdir -p /logs/agent/pi/sessions && { status=$(exec 3>&1; { printf "%s" "$pi_instruction_686d77dc363e4093b384933338358826" | pi --extension /tmp/routed-harness/plugin/router/index.ts --print --mode json --session-dir /logs/agent/pi/sessions --model router/auto --extension /tmp/harbor-pi-agent/max-turns.ts 3>&- 2>&1; echo "$?" >&3; } | node -e 'const fs = require("node:fs");
+const lines = require("node:readline").createInterface({
+    input: process.stdin, crlfDelay: Infinity,
+});
+lines.on("line", line => {
+    let type;
+    try { type = JSON.parse(line)?.type; } catch { /* plain-text diagnostic */ }
+    if (type !== "message_update" && type !== "tool_execution_update") {
+        fs.writeFileSync(1, line + "\n");
+    }
+});' 3>&- > /logs/agent/pi.txt) || status=$?; if [ "$status" != 0 ]; then tail -c 8192 /logs/agent/pi.txt >&2; exit "${status:-1}"; fi; }
+Command outputs captured
+Wrote Pi trajectory to jobs/Best/Best-20261212T131945Z/sigma67__ytmusicapi-909_interfac__nYfkC7v/agent/trajectory.json
+Collecting main service artifacts

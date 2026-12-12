@@ -1,0 +1,24 @@
+{
+  "fail_to_pass": {
+    "tests/test_coremanager.py::test_find_cores_records_parse_errors": "PASSED"
+  },
+  "pass_to_pass": {
+    "tests/test_coremanager.py::test_deptree": "PASSED",
+    "tests/test_coremanager.py::test_copyto": "PASSED",
+    "tests/test_coremanager.py::test_export": "PASSED",
+    "tests/test_coremanager.py::test_override": "PASSED",
+    "tests/test_coremanager.py::test_virtual": "PASSED",
+    "tests/test_coremanager.py::test_virtual_conflict": "PASSED",
+    "tests/test_coremanager.py::test_virtual_non_deterministic_virtual": "PASSED",
+    "tests/test_coremanager.py::test_mapping_success_cases": "PASSED",
+    "tests/test_coremanager.py::test_mapping_failure_cases": "PASSED",
+    "tests/test_coremanager.py::test_lockfile": "PASSED",
+    "tests/test_coremanager.py::test_lockfile_partial_warning": "PASSED",
+    "tests/test_coremanager.py::test_lockfile_version_warning": "PASSED",
+    "tests/test_coremanager.py::test_lockfile_no_file": "PASSED",
+    "tests/test_coremanager.py::test_lockfile_no_file_create": "PASSED"
+  },
+  "fail_to_pass_ok": true,
+  "pass_to_pass_ok": true,
+  "resolved": true
+}

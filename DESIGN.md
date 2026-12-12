@@ -68,6 +68,7 @@ Before every decision that could change the model, the router estimates the cost
 - **The prompt cache.** The trace field `switch_loses.cached_prefix_tokens_lost` records it.
 - **The previous model's thinking blocks and signatures.** Pi's `transformMessages()` strips them on a model change; this was observed in Pi 1.8.0 source and container tests (`interim/SOURCES.md`). The trace records `thinking_blocks_dropped_by_pi`.
 - **Tool and reasoning formats.** These differ by provider: OpenRouter uses OpenAI chat completions, and Gemini uses `google-generative-ai`. Pi converts between them, and the plugin does not touch them.
+- **The ability to switch into Gemini at all, once another model has called tools.** Found on the held-out runs: Gemini requires a `thought_signature` on every function call in the history. The tool calls Nemotron made have none, and Pi cannot create one, so Google rejects the request with HTTP 400 (`traces/copier-org__copier-2646__*.jsonl` call 7). The plugin does not work around this: adding signatures would mean rewriting the request. A step-up from OpenRouter to Gemini therefore fails mid-task (KNOWN_GAPS item 6). Switching into Gemini works when the earlier tool calls came from Gemini, or when there are none (Best `olofk` calls 2 and 9).
 
 ## Compaction
 

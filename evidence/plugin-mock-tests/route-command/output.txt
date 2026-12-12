@@ -1,0 +1,15 @@
+$ pi --print --no-session -e plugin/router/index.ts --model router/auto "/route"
+No routing decisions yet.
+
+$ pi --print --no-session -e plugin/router/index.ts --model router/auto "/route receipt"
+Routing receipt (plugin 1.0.0, policy 1.0.0, engine rules)
+Calls: 0 (+0 sub-tasks), switches: 0
+Model mix: none
+Tokens: 0 uncached in, 0 cached in, 0 cache write, 0 out. Cache hit rate 0.0%
+Reference cost: $0.00000 (cached in $0.00000, uncached in $0.00000, out $0.00000). Actual spend: $0.
+Estimated cost if pinned to Gemini 4 Hydrogen - configuration A [MOCK]: $0.00000 (estimate).
+Turn routing off: /route off, or start Pi with ROUTER_DISABLED=1, or select a physical model instead of router/auto.
+
+$ pi --print --no-session -e plugin/router/index.ts --model router/auto "/route off"
+Routing off. Pinned to Gemini 4 Hydrogen - configuration A [MOCK].
+

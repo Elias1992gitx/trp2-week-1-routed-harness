@@ -69,7 +69,7 @@ def calls_from_sessions(trial_dir: Path):
 def main():
     price, pol_version = prices()
     ids = heldout_ids()
-    rows, per_task, notes = [], [], []
+    rows, per_task, notes, totals = [], [], [], []
     for conf in CONFIGS:
         agg = dict(passed=0, ran=0, cached_usd=0.0, uncached_usd=0.0, output_usd=0.0, inp=0, cr=0, cw=0, out=0, calls=0, switches=0, sub_usd=0.0, errors=0)
         lat, wall = [], []
@@ -121,6 +121,7 @@ def main():
         total = agg["cached_usd"] + agg["uncached_usd"] + agg["output_usd"] + agg["sub_usd"]
         prompt = agg["inp"] + agg["cr"] + agg["cw"]
         per_pass = (lambda x: f"${x / agg['passed']:.4f}" if agg["passed"] else "n/a (0 passed)")
+        totals.append((conf, f"${agg['cached_usd']:.4f}", f"${agg['uncached_usd']:.4f}", f"${agg['output_usd']:.4f}", f"${agg['sub_usd']:.4f}", f"${total:.4f}", f"{agg['inp'] + agg['cw']:,}", f"{agg['cr']:,}", f"{agg['out']:,}", "$0"))
         rows.append((
             conf,
             f"{agg['passed']}/{len(ids)}" + ("" if agg["ran"] == len(ids) else f" ({len(ids) - agg['ran']} not run)"),
@@ -139,6 +140,8 @@ def main():
            "| Config | Passed | Cost per passed task | …cached input | …uncached input | …output | …sub-tasks | Total reference cost | Cache hit rate | Median latency per call (s) | Median wall-clock per task (min) | Switches | LLM calls | Failed calls |",
            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     out += ["| " + " | ".join(r) + " |" for r in rows]
+    out += ["", "Total reference cost split (all held-out tasks, passed or not):", "", "| Config | Cached input | Uncached input | Output | Sub-tasks | Total | Uncached input tokens | Cached input tokens | Output tokens | Actual spend |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    out += ["| " + " | ".join(t) + " |" for t in totals]
     out += ["", "Per task:", "", "| Config | Task | Outcome | LLM calls | Reference cost | Switches | Wall-clock (min) | Trial |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     out += ["| " + " | ".join(r) + " |" for r in per_task]
     if notes:

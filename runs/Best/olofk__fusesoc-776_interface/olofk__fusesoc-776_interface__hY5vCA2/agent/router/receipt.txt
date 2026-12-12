@@ -1,0 +1,24 @@
+Routing receipt (plugin 1.0.0, policy 1.2.0, engine rules)
+Calls: 11 (+0 sub-tasks), switches: 3
+Model mix: tier2 Nemotron 3 Ultra (free) - configuration B x2; tier3 Gemini 4 Hydrogen - configuration A x9
+Tokens: 25890 uncached in, 44095 cached in, 0 cache write, 2261 out. Cache hit rate 63.0%
+Reference cost: $0.05910 (cached in $0.00331, uncached in $0.03884, out $0.01696). Actual spend: $0.
+Estimated cost if pinned to Gemini 4 Hydrogen - configuration A: $0.05316 (estimate).
+Turn routing off: /route off, or start Pi with ROUTER_DISABLED=1, or select a physical model instead of router/auto.
+
+Latest decisions:
+Call 7: ran Gemini 4 Hydrogen - configuration A (tier3, effort low). Rule: stay. Engine (rules) said tier3 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00296 for this call (cache warm on tier3 (2s < 300s TTL)).
+  Reported: 2568 uncached + 7550 cached input, 1132 output tokens; reference cost $0.01291; actual spend $0.
+Call 8: ran Nemotron 3 Ultra (free) - configuration B (tier2, effort off). Rule: step_down. Engine (rules) said tier2 at confidence 0.60: 7 clean tool results in a row.
+  Switched from tier3. Staying would have cost about $0.01099; switching about $0.00474 (cache warm on tier3 (12s < 300s TTL); pays back in 0 calls).
+  Reported: 0 uncached + 0 cached input, 0 output tokens; reference cost $0.00000; actual spend $0.
+Call 9: ran Gemini 4 Hydrogen - configuration A (tier3, effort low). Rule: errors.429: switch provider (openrouter -> google). Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Switched from tier2. Staying would have cost about $0.00474; switching about $0.02541 (cache cold: last call was on another model; pays back in never, money-wise calls).
+  Reported: 3249 uncached + 8069 cached input, 92 output tokens; reference cost $0.00617; actual spend $0.
+Call 10: ran Gemini 4 Hydrogen - configuration A (tier3, effort low). Rule: no_switch.min_calls_between_switches. Engine (rules) said tier2 at confidence 0.60: 8 clean tool results in a row.
+  Stayed. Estimated $0.00270 for this call (cache warm on tier3 (7s < 300s TTL)).
+  Reported: 2336 uncached + 9269 cached input, 414 output tokens; reference cost $0.00730; actual spend $0.
+Call 11: ran Gemini 4 Hydrogen - configuration A (tier3, effort low). Rule: stay. Engine (rules) said tier3 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00465 for this call (cache warm on tier3 (4s < 300s TTL)).
+  Reported: 0 uncached + 0 cached input, 0 output tokens; reference cost $0.00000; actual spend $0.
