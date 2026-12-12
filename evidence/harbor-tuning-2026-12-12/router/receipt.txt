@@ -1,0 +1,24 @@
+Routing receipt (plugin 1.0.0, policy 1.0.0, engine rules)
+Calls: 21 (+0 sub-tasks), switches: 0
+Model mix: tier2 Nemotron 3 Ultra (free) - configuration B x21
+Tokens: 69074 uncached in, 96448 cached in, 0 cache write, 2573 out. Cache hit rate 58.3%
+Reference cost: $0.02960 (cached in $0.00579, uncached in $0.02072, out $0.00309). Actual spend: $0.
+Estimated cost if pinned to Gemini 4 Hydrogen - configuration A: $0.05646 (estimate).
+Turn routing off: /route off, or start Pi with ROUTER_DISABLED=1, or select a physical model instead of router/auto.
+
+Latest decisions:
+Call 17: ran Nemotron 3 Ultra (free) - configuration B (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00102 for this call (cache warm on tier2 (3s < 300s TTL)).
+  Reported: 3754 uncached + 8768 cached input, 58 output tokens; reference cost $0.00172; actual spend $0.
+Call 18: ran Nemotron 3 Ultra (free) - configuration B (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00247 for this call (cache warm on tier2 (2s < 300s TTL)).
+  Reported: 8222 uncached + 8768 cached input, 214 output tokens; reference cost $0.00325; actual spend $0.
+Call 19: ran Nemotron 3 Ultra (free) - configuration B (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00135 for this call (cache warm on tier2 (4s < 300s TTL)).
+  Reported: 4089 uncached + 13152 cached input, 97 output tokens; reference cost $0.00213; actual spend $0.
+Call 20: ran Nemotron 3 Ultra (free) - configuration B (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00131 for this call (cache warm on tier2 (3s < 300s TTL)).
+  Reported: 4212 uncached + 13152 cached input, 76 output tokens; reference cost $0.00214; actual spend $0.
+Call 21: ran Nemotron 3 Ultra (free) - configuration B (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00138 for this call (cache warm on tier2 (2s < 300s TTL)).
+  Reported: 0 uncached + 0 cached input, 0 output tokens; reference cost $0.00000; actual spend $0.

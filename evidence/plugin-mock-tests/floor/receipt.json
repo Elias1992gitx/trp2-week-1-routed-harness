@@ -10,19 +10,19 @@
     "tier3 Gemini 4 Hydrogen - configuration A [MOCK]": 11
   },
   "tokens": {
-    "input_uncached": 11049,
-    "cache_read": 9517,
+    "input_uncached": 11020,
+    "cache_read": 9491,
     "cache_write": 0,
     "output": 220
   },
-  "cache_hit_rate": 0.46275406009919284,
+  "cache_hit_rate": 0.46272731704938813,
   "reference_cost_usd": {
-    "total": 0.018937275,
-    "cached_input": 0.000713775,
-    "uncached_input": 0.016573499999999998,
+    "total": 0.018891825,
+    "cached_input": 0.0007118249999999998,
+    "uncached_input": 0.01653,
     "output": 0.0016499999999999998
   },
   "actual_spend_usd": 0,
-  "estimated_cost_pinned_to_baseline_usd": 0.006288975,
+  "estimated_cost_pinned_to_baseline_usd": 0.0062777250000000005,
   "estimate_label": "ESTIMATE: same token counts priced as Gemini 4 Hydrogen - configuration A [MOCK] with each call reading the previous prompt from cache."
 }

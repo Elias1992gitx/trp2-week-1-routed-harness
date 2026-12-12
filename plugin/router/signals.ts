@@ -23,6 +23,7 @@ export interface Features {
   passingTests: boolean;
   maxSameFileEdits: number;
   turnsWithoutProgress: number;
+  callsSinceTestsPassed: number; // LLM calls since a test run last passed (or since the start)
   cleanToolResultsStreak: number;
   touchedPaths: string[];
   thinkingBlocksInHistory: number;
@@ -74,6 +75,16 @@ export function readFeatures(
   const lastBashText = lastBash ? text(lastBash.content) : "";
   const failingTests = FAIL_TESTS.test(lastBashText);
   const passingTests = PASS_TESTS.test(lastBashText) && !failingTests;
+
+  // Calls since a bash result last showed passing tests (or since the start).
+  let callsSinceTestsPassed = 0;
+  for (const m of messages) {
+    if (m.role === "assistant") callsSinceTestsPassed++;
+    else if (m.role === "toolResult" && m.toolName === "bash") {
+      const t = text(m.content);
+      if (PASS_TESTS.test(t) && !FAIL_TESTS.test(t)) callsSinceTestsPassed = 0;
+    }
+  }
 
   let cleanToolResultsStreak = 0;
   for (const m of [...toolResults].reverse()) {
@@ -139,6 +150,7 @@ export function readFeatures(
     passingTests,
     maxSameFileEdits: Math.max(0, ...editCounts.values()),
     turnsWithoutProgress,
+    callsSinceTestsPassed,
     cleanToolResultsStreak,
     touchedPaths: [...touched].slice(0, 200),
     thinkingBlocksInHistory,
@@ -163,5 +175,7 @@ export function firedSignals(f: Features, policy: Policy): string[] {
     fired.push(`same_file_edited(${f.maxSameFileEdits}x)`);
   if (f.turnsWithoutProgress >= s.turns_without_progress)
     fired.push(`no_progress(${f.turnsWithoutProgress} turns)`);
+  if (f.callsSinceTestsPassed >= s.calls_without_passing_tests)
+    fired.push(`no_passing_tests(${f.callsSinceTestsPassed} calls)`);
   return fired;
 }

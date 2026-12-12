@@ -21,6 +21,8 @@ export interface TierModel {
   price_per_million_usd: Prices;
   price_checked: string;
   cache_ttl_seconds: number;
+  cache_block_tokens: number;
+  cache_note: string;
   efforts: Effort[];
 }
 
@@ -50,6 +52,7 @@ export interface Policy {
     failing_tests: boolean;
     same_file_edits: number;
     turns_without_progress: number;
+    calls_without_passing_tests: number;
     tiers_per_signal: number;
   };
   step_down: {
@@ -128,6 +131,8 @@ export function validatePolicy(raw: unknown): Policy {
         "price_per_million_usd",
         "price_checked",
         "cache_ttl_seconds",
+        "cache_block_tokens",
+        "cache_note",
         "efforts",
       ],
       `models.${tier}`,
@@ -169,6 +174,7 @@ export function validatePolicy(raw: unknown): Policy {
       "failing_tests",
       "same_file_edits",
       "turns_without_progress",
+      "calls_without_passing_tests",
       "tiers_per_signal",
     ],
     "step_up",

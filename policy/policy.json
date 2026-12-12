@@ -1,8 +1,7 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "updated": "2026-12-12",
   "note": "Routing rules for the Pi router. POLICY.md explains every field in plain words. The decision engine only advises; these rules decide.",
-
   "models": {
     "tier1": {
       "label": "Nemotron 3.5 Lightning (free)",
@@ -16,7 +15,11 @@
       },
       "price_checked": "2026-12-12, OpenRouter models API (paid twin of the :free model)",
       "cache_ttl_seconds": 300,
-      "efforts": ["off"]
+      "efforts": [
+        "off"
+      ],
+      "cache_block_tokens": 4384,
+      "cache_note": "Observed 12 Dec 2026: OpenRouter reported cached tokens for Nemotron only in multiples of 4,384, and none on the first warm calls."
     },
     "tier2": {
       "label": "Nemotron 3 Ultra (free) - configuration B",
@@ -30,7 +33,11 @@
       },
       "price_checked": "2026-12-12, OpenRouter models API (paid twin of the :free model)",
       "cache_ttl_seconds": 300,
-      "efforts": ["off"]
+      "efforts": [
+        "off"
+      ],
+      "cache_block_tokens": 4384,
+      "cache_note": "Observed 12 Dec 2026: OpenRouter reported cached tokens for Nemotron only in multiples of 4,384, and none on the first warm calls."
     },
     "tier3": {
       "label": "Gemini 4 Hydrogen - configuration A",
@@ -44,19 +51,26 @@
       },
       "price_checked": "2026-12-12, OpenRouter models API listing for google/gemini-4-hydrogen",
       "cache_ttl_seconds": 300,
-      "efforts": ["low", "medium", "high"]
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "cache_block_tokens": 1,
+      "cache_note": "Observed 12 Dec 2026: Gemini reported small cache reads (659 tokens) with no block size; treated as token-granular."
     }
   },
-
-  "allowed_tiers": ["tier1", "tier2", "tier3"],
+  "allowed_tiers": [
+    "tier1",
+    "tier2",
+    "tier3"
+  ],
   "start_tier": "tier2",
   "start_effort": "low",
   "pinned_tier_when_off": "tier3",
   "baseline_tier_for_receipt": "tier3",
-
   "cost_ceiling_usd_per_task": 0.5,
   "latency_target_ms_per_call": 30000,
-
   "floors": [
     {
       "name": "payments-and-auth",
@@ -65,36 +79,35 @@
       "min_tier": "tier3"
     }
   ],
-
   "step_up": {
     "why": "Move to a stronger model when the run itself shows trouble.",
-    "failed_commands": { "window": 6, "count": 2 },
+    "failed_commands": {
+      "window": 6,
+      "count": 2
+    },
     "failing_tests": true,
     "same_file_edits": 3,
     "turns_without_progress": 8,
-    "tiers_per_signal": 1
+    "tiers_per_signal": 1,
+    "calls_without_passing_tests": 12
   },
-
   "step_down": {
     "why": "Move back to a cheaper model once the trouble is over, but only when it is cheap to switch.",
     "clean_tool_results": 6,
     "only_when_cache_cold_or_switch_pays": true
   },
-
   "no_switch": {
     "why": "A switch on a warm cache rebuilds the cache on the new model. Do not pay that unless it pays back soon.",
     "min_calls_between_switches": 3,
     "max_payback_calls": 4,
     "expected_remaining_calls": 10
   },
-
   "errors": {
     "why": "Free tiers reject requests. Do not retry the same provider blindly.",
     "429": "switch_provider",
     "503": "switch_provider",
     "413": "switch_provider"
   },
-
   "engine": "rules",
   "llm_engine": {
     "provider": "google",
@@ -102,7 +115,6 @@
     "call_on": "user_request_and_signal_change",
     "timeout_ms": 8000
   },
-
   "subtasks": {
     "enabled": true,
     "tier": "tier1",

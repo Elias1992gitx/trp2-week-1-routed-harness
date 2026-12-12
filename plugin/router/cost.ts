@@ -95,7 +95,12 @@ export function estimateSwitch(args: {
     policy,
     currentTier,
     prefixTokens,
-    warm ? args.lastPromptTokens : 0,
+    // Providers cache in blocks (OpenRouter's Nemotron reported multiples of 4,384 tokens), so only
+    // whole blocks of the previous prompt are expected back from cache.
+    warm
+      ? Math.floor(args.lastPromptTokens / cur.cache_block_tokens) *
+          cur.cache_block_tokens
+      : 0,
     out,
   );
 

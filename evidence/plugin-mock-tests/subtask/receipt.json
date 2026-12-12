@@ -10,19 +10,19 @@
     "tier2 Nemotron 3 Ultra (free) - configuration B [MOCK]": 4
   },
   "tokens": {
-    "input_uncached": 4869,
-    "cache_read": 1724,
+    "input_uncached": 4863,
+    "cache_read": 1722,
     "cache_write": 0,
     "output": 80
   },
-  "cache_hit_rate": 0.26148945851660854,
+  "cache_hit_rate": 0.26150341685649203,
   "reference_cost_usd": {
-    "total": 0.0017339900000000001,
-    "cached_input": 0.00010344,
-    "uncached_input": 0.0014606999999999999,
+    "total": 0.00173207,
+    "cached_input": 0.00010332,
+    "uncached_input": 0.0014589,
     "output": 0.000096
   },
   "actual_spend_usd": 0,
-  "estimated_cost_pinned_to_baseline_usd": 0.0035967749999999995,
+  "estimated_cost_pinned_to_baseline_usd": 0.0035933249999999996,
   "estimate_label": "ESTIMATE: same token counts priced as Gemini 4 Hydrogen - configuration A [MOCK] with each call reading the previous prompt from cache."
 }

@@ -17,7 +17,9 @@
       "cache_ttl_seconds": 300,
       "efforts": [
         "off"
-      ]
+      ],
+      "cache_block_tokens": 1,
+      "cache_note": "mock provider: token-granular cache"
     },
     "tier2": {
       "label": "Nemotron 3 Ultra (free) - configuration B [MOCK]",
@@ -33,7 +35,9 @@
       "cache_ttl_seconds": 300,
       "efforts": [
         "off"
-      ]
+      ],
+      "cache_block_tokens": 1,
+      "cache_note": "mock provider: token-granular cache"
     },
     "tier3": {
       "label": "Gemini 4 Hydrogen - configuration A [MOCK]",
@@ -51,7 +55,9 @@
         "low",
         "medium",
         "high"
-      ]
+      ],
+      "cache_block_tokens": 1,
+      "cache_note": "mock provider: token-granular cache"
     }
   },
   "allowed_tiers": [
@@ -82,7 +88,8 @@
     "failing_tests": true,
     "same_file_edits": 3,
     "turns_without_progress": 8,
-    "tiers_per_signal": 1
+    "tiers_per_signal": 1,
+    "calls_without_passing_tests": 12
   },
   "step_down": {
     "why": "Move back to a cheaper model once the trouble is over, but only when it is cheap to switch.",
