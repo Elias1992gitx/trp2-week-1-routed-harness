@@ -22,7 +22,7 @@ set -a; . ./.env; set +a
 export PATH="$HOME/.local/bin:$PATH" PYTHONWARNINGS=ignore PYTHONPATH="$PWD"
 
 case "$CONF" in
-  A)    AGENT=(-a pi -m google/gemini-4-hydrogen) ;;
+  A)    AGENT=(--agent harbor_agent.pinned_pi:PinnedPi -m google/gemini-4-hydrogen) ;;
   B)    AGENT=(-a pi -m "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free") ;;
   Best) AGENT=(--agent harbor_agent.routed_pi:RoutedPi -m router/auto) ;;
   *) echo "unknown configuration $CONF" >&2; exit 2 ;;
