@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONFIGS = ("A", "B", "Best")
 MAX_BYTES = 20 * 1024 * 1024
+EXCLUDE_DIRS = {"node_modules", ".nvm", ".npm", "dist"}
 
 
 def heldout_ids() -> list[str]:
@@ -51,6 +52,8 @@ def main() -> int:
             for src in trial_dir.rglob("*"):
                 if src.is_dir():
                     continue
+                if any(part in EXCLUDE_DIRS for part in src.relative_to(trial_dir).parts):
+                    continue  # never commit installed packages (Pi's own code) from a container
                 if src.stat().st_size > MAX_BYTES:
                     skipped.append(str(src))
                     continue

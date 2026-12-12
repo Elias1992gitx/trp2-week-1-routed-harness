@@ -32,4 +32,4 @@ mkdir -p "jobs/$CONF"
 harbor run "${AGENT[@]}" --ak version=1.8.0 --ak "max_turns=$MAX_TURNS" \
   -d swe-rebench/swe-rebench-leaderboard@2 "${INCLUDE[@]}" \
   -n 1 --env-file .env -o "jobs/$CONF" --job-name "$CONF-$(date -u +%Y%m%dT%H%M%SZ)" \
-  --agent-timeout-multiplier "${TIMEOUT_MULT:-1}"
+  --agent-timeout-multiplier "${TIMEOUT_MULT:-1}" --agent-setup-timeout-multiplier "${SETUP_TIMEOUT_MULT:-5}" --memory "${MEMORY_POLICY:-request}"
