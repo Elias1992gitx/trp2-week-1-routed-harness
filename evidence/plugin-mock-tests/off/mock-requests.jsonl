@@ -1,0 +1,11 @@
+{"model": "mock-big", "step": 0, "prompt_tokens": 1520, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 1, "prompt_tokens": 1602, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 2, "prompt_tokens": 1667, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 3, "prompt_tokens": 1743, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 4, "prompt_tokens": 1812, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 5, "prompt_tokens": 1876, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 6, "prompt_tokens": 1940, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 7, "prompt_tokens": 1996, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 8, "prompt_tokens": 2053, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 9, "prompt_tokens": 2109, "reasoning_effort": "low"}
+{"model": "mock-big", "step": 10, "prompt_tokens": 2165, "reasoning_effort": "low"}

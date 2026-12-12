@@ -1,0 +1,5 @@
+{"model": "mock-mid", "step": 0, "prompt_tokens": 1522, "reasoning_effort": null}
+{"model": "mock-small", "step": 0, "prompt_tokens": 1413, "reasoning_effort": null}
+{"model": "mock-mid", "step": 1, "prompt_tokens": 1623, "reasoning_effort": null}
+{"model": "mock-mid", "step": 2, "prompt_tokens": 1692, "reasoning_effort": null}
+{"model": "mock-mid", "step": 3, "prompt_tokens": 1756, "reasoning_effort": null}

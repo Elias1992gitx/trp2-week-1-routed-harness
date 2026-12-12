@@ -1,0 +1,26 @@
+Routing receipt (plugin 1.0.0, policy 1.0.0, engine rules, ROUTING OFF)
+Calls: 11 (+0 sub-tasks), switches: 1
+Model mix: tier3 Gemini 4 Hydrogen - configuration A [MOCK] x11
+Tokens: 11004 uncached in, 9479 cached in, 0 cache write, 220 out. Cache hit rate 46.3%
+Reference cost: $0.01887 (cached in $0.00071, uncached in $0.01651, out $0.00165). Actual spend: $0.
+Estimated cost if pinned to Gemini 4 Hydrogen - configuration A [MOCK]: $0.00627 (estimate).
+Turn routing off: /route off, or start Pi with ROUTER_DISABLED=1, or select a physical model instead of router/auto.
+
+Latest decisions:
+Call 7: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: routing_off: pinned model. Engine (none) said tier3 at confidence 1.00: routing off.
+  Signals: failed_commands(3 in last 6).
+  Stayed. Estimated $0.00168 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 970 uncached + 970 cached input, 20 output tokens; reference cost $0.00168; actual spend $0.
+Call 8: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: routing_off: pinned model. Engine (none) said tier3 at confidence 1.00: routing off.
+  Signals: failed_commands(2 in last 6).
+  Stayed. Estimated $0.00168 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 998 uncached + 998 cached input, 20 output tokens; reference cost $0.00172; actual spend $0.
+Call 9: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: routing_off: pinned model. Engine (none) said tier3 at confidence 1.00: routing off.
+  Stayed. Estimated $0.00168 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 1027 uncached + 1026 cached input, 20 output tokens; reference cost $0.00177; actual spend $0.
+Call 10: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: routing_off: pinned model. Engine (none) said tier3 at confidence 1.00: routing off.
+  Stayed. Estimated $0.00169 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 1055 uncached + 1054 cached input, 20 output tokens; reference cost $0.00181; actual spend $0.
+Call 11: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: routing_off: pinned model. Engine (none) said tier3 at confidence 1.00: routing off.
+  Stayed. Estimated $0.00169 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 1083 uncached + 1082 cached input, 20 output tokens; reference cost $0.00186; actual spend $0.

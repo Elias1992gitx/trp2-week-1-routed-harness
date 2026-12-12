@@ -1,0 +1,29 @@
+{
+  "plugin_version": "1.0.0",
+  "policy_version": "1.0.0",
+  "engine": "rules",
+  "routing_off": false,
+  "calls": 12,
+  "subtasks": 0,
+  "switches": 3,
+  "model_mix": {
+    "tier2 Nemotron 3 Ultra (free) - configuration B [MOCK]": 7,
+    "tier3 Gemini 4 Hydrogen - configuration A [MOCK]": 5
+  },
+  "tokens": {
+    "input_uncached": 12002,
+    "cache_read": 8481,
+    "cache_write": 0,
+    "output": 220
+  },
+  "cache_hit_rate": 0.41405067617048286,
+  "reference_cost_usd": {
+    "total": 0.01111809,
+    "cached_input": 0.0005562900000000001,
+    "uncached_input": 0.009793800000000002,
+    "output": 0.0007679999999999999
+  },
+  "actual_spend_usd": 0,
+  "estimated_cost_pinned_to_baseline_usd": 0.008646825,
+  "estimate_label": "ESTIMATE: same token counts priced as Gemini 4 Hydrogen - configuration A [MOCK] with each call reading the previous prompt from cache."
+}

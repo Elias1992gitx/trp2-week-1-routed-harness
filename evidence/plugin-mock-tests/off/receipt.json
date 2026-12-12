@@ -1,0 +1,28 @@
+{
+  "plugin_version": "1.0.0",
+  "policy_version": "1.0.0",
+  "engine": "rules",
+  "routing_off": true,
+  "calls": 11,
+  "subtasks": 0,
+  "switches": 1,
+  "model_mix": {
+    "tier3 Gemini 4 Hydrogen - configuration A [MOCK]": 11
+  },
+  "tokens": {
+    "input_uncached": 11004,
+    "cache_read": 9479,
+    "cache_write": 0,
+    "output": 220
+  },
+  "cache_hit_rate": 0.4627740077137138,
+  "reference_cost_usd": {
+    "total": 0.018866925,
+    "cached_input": 0.000710925,
+    "uncached_input": 0.016506,
+    "output": 0.0016499999999999998
+  },
+  "actual_spend_usd": 0,
+  "estimated_cost_pinned_to_baseline_usd": 0.0062713499999999985,
+  "estimate_label": "ESTIMATE: same token counts priced as Gemini 4 Hydrogen - configuration A [MOCK] with each call reading the previous prompt from cache."
+}

@@ -1,0 +1,21 @@
+Routing receipt (plugin 1.0.0, policy 1.0.0, engine rules)
+Calls: 4 (+1 sub-tasks), switches: 0
+Model mix: tier2 Nemotron 3 Ultra (free) - configuration B [MOCK] x4
+Tokens: 4869 uncached in, 1724 cached in, 0 cache write, 80 out. Cache hit rate 26.1%
+Reference cost: $0.00173 (cached in $0.00010, uncached in $0.00146, out $0.00010). Actual spend: $0.
+Estimated cost if pinned to Gemini 4 Hydrogen - configuration A [MOCK]: $0.00360 (estimate).
+Turn routing off: /route off, or start Pi with ROUTER_DISABLED=1, or select a physical model instead of router/auto.
+
+Latest decisions:
+Call 1: ran Nemotron 3 Ultra (free) - configuration B [MOCK] (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00024 for this call (cache cold: no previous call on this model).
+  Reported: 1522 uncached + 0 cached input, 20 output tokens; reference cost $0.00048; actual spend $0.
+Call 2: ran Nemotron 3 Ultra (free) - configuration B [MOCK] (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00034 for this call (cache warm on tier2 (4s < 300s TTL)).
+  Reported: 1623 uncached + 0 cached input, 20 output tokens; reference cost $0.00051; actual spend $0.
+Call 3: ran Nemotron 3 Ultra (free) - configuration B [MOCK] (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00035 for this call (cache warm on tier2 (0s < 300s TTL)).
+  Reported: 846 uncached + 846 cached input, 20 output tokens; reference cost $0.00033; actual spend $0.
+Call 4: ran Nemotron 3 Ultra (free) - configuration B [MOCK] (tier2, effort off). Rule: stay. Engine (rules) said tier2 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00035 for this call (cache warm on tier2 (0s < 300s TTL)).
+  Reported: 878 uncached + 878 cached input, 20 output tokens; reference cost $0.00034; actual spend $0.

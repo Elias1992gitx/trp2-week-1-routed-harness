@@ -1,0 +1,26 @@
+Routing receipt (plugin 1.0.0, policy 1.0.0, engine rules)
+Calls: 11 (+0 sub-tasks), switches: 1
+Model mix: tier3 Gemini 4 Hydrogen - configuration A [MOCK] x11
+Tokens: 11049 uncached in, 9517 cached in, 0 cache write, 220 out. Cache hit rate 46.3%
+Reference cost: $0.01894 (cached in $0.00071, uncached in $0.01657, out $0.00165). Actual spend: $0.
+Estimated cost if pinned to Gemini 4 Hydrogen - configuration A [MOCK]: $0.00629 (estimate).
+Turn routing off: /route off, or start Pi with ROUTER_DISABLED=1, or select a physical model instead of router/auto.
+
+Latest decisions:
+Call 7: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: stay. Engine (rules) said tier3 at confidence 0.70: step-up signals: failed_commands(3 in last 6).
+  Signals: failed_commands(3 in last 6).
+  Stayed. Estimated $0.00168 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 974 uncached + 974 cached input, 20 output tokens; reference cost $0.00168; actual spend $0.
+Call 8: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: stay. Engine (rules) said tier3 at confidence 0.70: step-up signals: failed_commands(2 in last 6).
+  Signals: failed_commands(2 in last 6).
+  Stayed. Estimated $0.00168 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 1002 uncached + 1002 cached input, 20 output tokens; reference cost $0.00173; actual spend $0.
+Call 9: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: stay. Engine (rules) said tier3 at confidence 0.50: no signal: keep the current tier.
+  Stayed. Estimated $0.00168 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 1030 uncached + 1030 cached input, 20 output tokens; reference cost $0.00177; actual spend $0.
+Call 10: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: floor:payments-and-auth. Engine (rules) said tier2 at confidence 0.60: 6 clean tool results in a row.
+  Stayed. Estimated $0.00169 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 1059 uncached + 1058 cached input, 20 output tokens; reference cost $0.00182; actual spend $0.
+Call 11: ran Gemini 4 Hydrogen - configuration A [MOCK] (tier3, effort low). Rule: floor:payments-and-auth. Engine (rules) said tier2 at confidence 0.60: 7 clean tool results in a row.
+  Stayed. Estimated $0.00169 for this call (cache warm on tier3 (0s < 300s TTL)).
+  Reported: 1087 uncached + 1086 cached input, 20 output tokens; reference cost $0.00186; actual spend $0.
