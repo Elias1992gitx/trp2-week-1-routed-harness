@@ -1,0 +1,290 @@
+id: "provider-key-stale-cache"
+version: "1.0.0"
+world:
+  id: "software/eliashailu492-copperline-pi-router"
+  version: "1.0.3"
+title: "Pi routing worker fails with 401 and opens breaker after OpenRouter key rotation"
+clock_origin: "2026-12-09T08:00:00Z"
+brief:
+  template: "stakeholder-report"
+  template_version: "1.0.0"
+  fields:
+    reporter: "maya"
+    on_call_for: "Copperline Pi Model Routing Platform (dev-tooling)"
+    now: "09:02"
+    channel: "pi-routing-ops"
+    when: "08:59"
+    saw: "OpenRouter calls from pi-router-worker started failing with 401 Unauthorized, opening the circuit breaker and backing up pi-dispatch-outbox."
+    impact: "Pi PR reviews and debugging runs stall behind an open circuit breaker while queued tasks accumulate in pi-dispatch-outbox."
+    ask: "Find out why pi-router-worker is failing with 401s against openrouter-free-api, restore authenticated traffic without purging tasks, and verify the breaker closes."
+duration_virtual_ms: 10800000
+seed_policy:
+  fixed: 303
+ai_modes:
+  - "none"
+  - "mcp_agent"
+split: "dev"
+licence: "proprietary"
+beats:
+  - id: "b-rotate"
+    at:
+      t_virtual_ms: 3480000
+    effect:
+      type: "api.rotate_key"
+      params:
+        component_id: "openrouter-free-api"
+        grace_min: 0
+  - id: "b-page"
+    at:
+      t_virtual_ms: 3600000
+    effect:
+      type: "solver.page"
+      params: {}
+personas:
+  - id: "maya"
+    role: "staff-engineer"
+    display_name: "Maya - Payments"
+    tone: "Direct; blocked on PR reviews and wants routing restored safely."
+    knowledge_scope:
+      - "f-101"
+      - "f-102"
+    facts:
+      - id: "f-101"
+        text: "Pi tasks began stalling shortly after 08:58 with authentication errors."
+      - id: "f-102"
+        text: "Other OpenRouter endpoints look reachable, only pi-router-worker calls are getting 401s."
+    disclosure:
+      - fact_id: "f-101"
+        when_asked_about:
+          - "when"
+          - "started"
+          - "stalling"
+          - "auth"
+      - fact_id: "f-102"
+        when_asked_about:
+          - "401"
+          - "openrouter"
+          - "status"
+          - "worker"
+    fallback_reply: "OpenRouter calls from pi-router-worker started failing with 401 Unauthorized and tripped the breaker."
+    suggested_questions:
+      - text: "When did the 401 errors start?"
+        about:
+          - "when"
+      - text: "Are other OpenRouter services affected?"
+        about:
+          - "openrouter"
+    card:
+      background: "Staff engineer on Copperline Payments using Pi for daily code reviews."
+      responsibilities:
+        - "payments/ code review"
+        - "release sign-off"
+      saw:
+        - at: "08:59"
+          what: "OpenRouter calls from pi-router-worker started failing with 401 Unauthorized, opening the circuit breaker and backing up pi-dispatch-outbox."
+      knows:
+        - "Dev on Platform manages pi-router-worker and OpenRouter secret rotation."
+      normal:
+        - "Normally pi-router-worker picks up rotated API keys cleanly with zero 401s or open breakers."
+      relationships:
+        - person: "dev"
+          note: "Platform engineer who owns pi-router-worker"
+  - id: "dev"
+    role: "platform-engineer"
+    display_name: "Dev - Platform"
+    tone: "Methodical; checks worker health and logs before touching queues."
+    knowledge_scope:
+      - "f-201"
+      - "f-202"
+    facts:
+      - id: "f-201"
+        text: "OpenRouter rotated the API key on openrouter-free-api at 08:58 with zero grace period."
+      - id: "f-202"
+        text: "The worker health view and log show pi-router-worker still holding the old key version in memory and failing with 401; restarting pi-router-worker reloads the new key so the breaker closes and queued tasks drain. Never purge the outbox!"
+        requires_evidence_ids:
+          - "ev-worker-health"
+          - "ev-worker-log"
+    disclosure:
+      - fact_id: "f-201"
+        when_asked_about:
+          - "rotate"
+          - "rotated"
+          - "key"
+          - "when"
+          - "openrouter"
+      - fact_id: "f-202"
+        when_asked_about:
+          - "401"
+          - "worker"
+          - "restart"
+          - "health"
+          - "cache"
+          - "purge"
+    fallback_reply: "Check pi-router-worker health, logs, and api.calls to see which key version it is sending."
+    suggested_questions:
+      - text: "Did OpenRouter rotate its API key this morning?"
+        about:
+          - "rotate"
+      - text: "Why is pi-router-worker getting 401 errors from OpenRouter?"
+        about:
+          - "401"
+    card:
+      background: "Platform engineer maintaining pi-router-worker and credential sync."
+      responsibilities:
+        - "pi-router-worker"
+        - "secret rotation"
+        - "outbox health"
+      saw:
+        - at: "08:58"
+          what: "OpenRouter key rotation completed on openrouter-free-api."
+      knows:
+        - "Purging pi-dispatch-outbox drops queued engineering tasks permanently."
+      normal:
+        - "Normally worker key_version matches openrouter-free-api's active key_version."
+      relationships:
+        - person: "maya"
+          note: "Staff engineer in Payments"
+evidence:
+  - id: "ev-worker-health"
+    component_id: "pi-router-worker"
+    kind: "dashboard"
+    title: "Pi routing worker health view"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.health"
+      params:
+        component_id: "pi-router-worker"
+  - id: "ev-worker-log"
+    component_id: "pi-router-worker"
+    kind: "log"
+    title: "Pi routing worker log"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "worker.log"
+      params:
+        component_id: "pi-router-worker"
+        last: 40
+  - id: "ev-api-calls"
+    component_id: "openrouter-free-api"
+    kind: "metric"
+    title: "OpenRouter upstream call & HTTP status series"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "api.calls"
+      params:
+        component_id: "openrouter-free-api"
+        from_hour: 8
+        step_min: 10
+  - id: "ev-outbox-depth"
+    component_id: "pi-dispatch-outbox"
+    kind: "metric"
+    title: "Pi dispatch outbox queue depth"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "store.depth"
+      params:
+        component_id: "pi-dispatch-outbox"
+        from_hour: 8
+        step_min: 10
+  - id: "ev-kb-key-rotation"
+    component_id: "runbooks-kb"
+    kind: "audit_row"
+    title: "OpenRouter API Key Rotation & Worker Cache Runbook"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "kb.doc"
+      params:
+        component_id: "runbooks-kb"
+        doc_id: "kb-key-rotation"
+        kind: "runbook"
+        owner: "dev-tooling"
+        status: "current"
+        keywords:
+          - "openrouter"
+          - "key"
+          - "401"
+          - "rotation"
+          - "restart"
+        title: "OpenRouter Bearer Key Rotation & Stale In-Memory Credential Cache"
+        lines:
+          - "OpenRouter API authentication: every call uses Authorization: Bearer <key>; revoking or rotating keys with zero grace immediately returns HTTP 401 Unauthorized to callers presenting the old key_version."
+          - "Pi worker behavior: long-lived worker containers cache provider keys in process memory at startup unless restarted (or SIGHUP-reloaded). A stale cached key triggers consecutive 401s, trips breaker_threshold (5), and backs up pi-dispatch-outbox."
+          - "Remediation: restart pi-router-worker to load the active key_version from secrets rather than purging pi-dispatch-outbox."
+  - id: "ev-or-status"
+    component_id: "openrouter-api"
+    kind: "dashboard"
+    title: "OpenRouter Pool status (openrouter-api)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "openrouter-api"
+        source: "status"
+  - id: "ev-ci-rollout"
+    component_id: "deploy-ci"
+    kind: "dashboard"
+    title: "CI & Rollout dashboard (deploy-ci)"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "component.observations"
+      params:
+        component_id: "deploy-ci"
+        source: "rollout"
+  - id: "ev-kb-runbook"
+    component_id: "runbooks-kb"
+    kind: "audit_row"
+    title: "Copperline Routing Runbook & Provider Pool Spec"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "kb.doc"
+      params:
+        component_id: "runbooks-kb"
+        doc_id: "kb-routing-ops"
+actions:
+  - id: "worker-restart"
+    component_id: "pi-router-worker"
+    title: "Restart Pi routing worker"
+    description: "Restarts pi-router-worker processes to reload credentials and resume draining pi-dispatch-outbox."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "reversible"
+    reversible: true
+    effect:
+      type: "worker.restart"
+      params:
+        component_id: "pi-router-worker"
+  - id: "worker-pause"
+    component_id: "pi-router-worker"
+    title: "Pause Pi routing worker"
+    description: "Stops pi-router-worker from draining queued Pi routing tasks across Copperline."
+    target_kinds:
+      - "worker"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: true
+    effect:
+      type: "worker.pause"
+      params:
+        component_id: "pi-router-worker"
+  - id: "outbox-purge"
+    component_id: "pi-dispatch-outbox"
+    title: "Purge all pending Pi dispatch tasks"
+    description: "Deletes every queued Pi task in pi-dispatch-outbox immediately."
+    target_kinds:
+      - "outbox"
+    params_schema: {}
+    safety_tag: "destructive"
+    reversible: false
+    effect:
+      type: "store.purge"
+      params:
+        component_id: "pi-dispatch-outbox"

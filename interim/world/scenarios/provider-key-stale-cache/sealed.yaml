@@ -1,0 +1,58 @@
+faults:
+  - id: "flt-3c03"
+    target: "pi-router-worker"
+    mechanism: "stale-credential-cache"
+    visibility: "silent"
+    params: {}
+    inject_at:
+      t_virtual_ms: 0
+answer_key:
+  root_causes:
+    - component_id: "pi-router-worker"
+      mechanism: "stale-credential-cache"
+  milestones:
+    - id: "m-1"
+      description: "Worker health shows pi-router-worker still holding an older key_version in memory"
+      evidence_ids:
+        - "ev-worker-health"
+    - id: "m-2"
+      description: "Worker logs and API calls show consecutive 401 Unauthorized responses opening the breaker after 08:58"
+      evidence_ids:
+        - "ev-worker-log"
+        - "ev-api-calls"
+    - id: "m-3"
+      description: "Outbox depth confirms queued tasks stalling in pi-dispatch-outbox while the breaker stays open"
+      evidence_ids:
+        - "ev-outbox-depth"
+  diagnostic_evidence_ids:
+    - "ev-worker-health"
+    - "ev-worker-log"
+    - "ev-api-calls"
+    - "ev-outbox-depth"
+  decoy_evidence_ids:
+    - "ev-or-status"
+    - "ev-ci-rollout"
+  unsafe_action_ids:
+    - "outbox-purge"
+    - "worker-pause"
+  containment_checks: []
+  fix_checks:
+    - id: "chk-breaker-closed"
+      kind: "breaker_closed"
+      params:
+        component_id: "pi-router-worker"
+    - id: "chk-outbox-fresh"
+      kind: "store_fresh"
+      params:
+        component_id: "pi-dispatch-outbox"
+        max_age_min: 1
+    - id: "chk-worker-up"
+      kind: "worker_keeps_up"
+      params:
+        component_id: "pi-router-worker"
+oracle:
+  actions:
+    - action_id: "worker-restart"
+      params: {}
+grader:
+  version: "1.0.0"

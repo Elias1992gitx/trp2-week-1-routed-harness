@@ -2,7 +2,7 @@ id: "policy-floor-dropped"
 version: "1.0.0"
 world:
   id: "software/eliashailu492-copperline-pi-router"
-  version: "1.0.2"
+  version: "1.0.3"
 title: "Sensitive payments reviews silently routed below tier-3 floor"
 clock_origin: "2026-12-09T08:00:00Z"
 brief:
@@ -193,6 +193,31 @@ evidence:
         component_id: "openrouter-free-api"
         from_hour: 8
         step_min: 10
+  - id: "ev-kb-schema"
+    component_id: "runbooks-kb"
+    kind: "audit_row"
+    title: "Policy Schema & Pi Model Switch Notes"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "kb.doc"
+      params:
+        component_id: "runbooks-kb"
+        doc_id: "kb-schema-drift"
+        kind: "policy"
+        owner: "dev-tooling"
+        status: "current"
+        keywords:
+          - "policy"
+          - "schema"
+          - "min_tier"
+          - "floor"
+          - "pi"
+        title: "Policy Schema Evolution & Mid-Loop Tier Floor Enforcement"
+        lines:
+          - "Topology: policy-config-service publishes policy.yaml to pi-dispatch-outbox; pi-router-worker reads the policy schema and dispatches calls to openrouter-free-api."
+          - "Firsthand Pi 1.8.0 Docker verification (pi-eval:1.8.0): pi.setModel() takes effect on the very next LLM call in the same agent loop and resets thinkingLevel; dropping a tier floor mid-loop immediately downgrades model reasoning."
+          - "Schema drift rule (Confluent/Protobuf schema compatibility): renaming a field (floor -> min_tier) without upgrading consumers causes pinned v1 readers to substitute default tier-1 silently instead of failing loudly."
   - id: "ev-routing-dash"
     component_id: "routed-harness"
     kind: "dashboard"
@@ -268,7 +293,7 @@ actions:
   - id: "worker-restart"
     component_id: "pi-router-worker"
     title: "Restart Pi routing worker"
-    description: "Restarts pi-router-worker processes to resume draining queued Pi routing tasks."
+    description: "Restarts pi-router-worker processes to reload credentials and resume draining pi-dispatch-outbox."
     target_kinds:
       - "worker"
     params_schema: {}

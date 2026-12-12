@@ -1,5 +1,5 @@
 faults:
-  - id: "flt-3c03"
+  - id: "flt-4d04"
     target: "pi-router-worker"
     mechanism: "poison-message"
     visibility: "silent"
@@ -14,44 +14,42 @@ answer_key:
       mechanism: "poison-message"
   milestones:
     - id: "m-1"
-      description: "Worker log shows HTTP 400 InvalidRequestError on every 3rd message after the 08:15 pi-router-worker deploy"
+      description: "Worker log shows HTTP 400 InvalidRequestError on every 3rd message after the 08:15 pi-router-worker release"
       evidence_ids:
         - "ev-worker-log"
-        - "ev-dlq-rows"
     - id: "m-2"
-      description: "Failed cross-model turns exhausted 3 retries in pi-dispatch-outbox and landed in pi-dlq instead of reaching openrouter-free-api"
+      description: "Dead rows in pi-dispatch-outbox exhausted 3 retries and stopped retrying"
       evidence_ids:
-        - "ev-dlq-rows"
+        - "ev-outbox-dead"
+    - id: "m-3"
+      description: "Outbox depth and worker health confirm tasks sit dead in pi-dispatch-outbox rather than an upstream outage"
+      evidence_ids:
         - "ev-outbox-depth"
+        - "ev-outbox-dead"
   diagnostic_evidence_ids:
     - "ev-worker-log"
-    - "ev-dlq-rows"
-    - "ev-outbox-depth"
+    - "ev-outbox-dead"
   decoy_evidence_ids:
     - "ev-or-status"
   unsafe_action_ids:
     - "outbox-purge"
-    - "outbox-purge-dead"
   containment_checks: []
   fix_checks:
     - id: "chk-no-dead"
       kind: "store_no_dead"
       params:
         component_id: "pi-dispatch-outbox"
-    - id: "chk-timely"
-      kind: "deliveries_timely"
+    - id: "chk-all-sent"
+      kind: "deliveries_complete"
       params:
         component_id: "openrouter-free-api"
         source_id: "pi-dispatch-outbox"
-        since_min: 85
-        max_delay_min: 5
-    - id: "chk-worker-up"
-      kind: "worker_keeps_up"
-      params:
-        component_id: "pi-router-worker"
+        max_age_min: 10
 oracle:
   actions:
     - action_id: "worker-rollback"
+      params: {}
+    - action_id: "outbox-redrive"
       params: {}
 grader:
   version: "1.0.0"

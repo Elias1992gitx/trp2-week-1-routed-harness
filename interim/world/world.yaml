@@ -168,8 +168,7 @@ components:
       backoff: "linear"
       card:
         owner: "dev-tooling"
-        purpose: "Dispatch outbox queuing Pi PR review, planning, and lookup requests for routed model execution"
-      dead_letter: "pi-dlq"
+        purpose: "Dispatch outbox queuing Pi PR review, planning, and lookup requests for pi-router-worker; failed rows dead-letter in place after 3 attempts"
       first_id: 100100
       max_attempts: 3
       ports:
@@ -305,11 +304,11 @@ components:
           kind: "runbook"
           lines:
             - "Engineers & work: 220 Copperline engineers (Payments, Auth, Core) run @earendil-works/pi-coding-agent@1.8.0 in Docker containers for PR reviews (payments/, auth/), debugging loops, planning, and quick lookups."
-            - "Plugin: routed-harness and zen-router read policy.yaml (allowed models, per-task ceiling, latency target, tier-3 floor on payments/ and auth/, step-up/down rules), run two swappable engines (rule/feature + classifier), check cache-warmth switch costs, log JSONL traces (traces/<task>.jsonl), and provide /route plus a kill switch."
-            - "Pi 1.8.0 runtime (OBSERVED in Docker pi-eval:1.8.0): pi.setModel() takes effect on the very next LLM call in the same agent loop and resets thinkingLevel; transformMessages() strips prior assistant thinking blocks and thoughtSignature on cross-model switches. Compaction (DOCUMENTED in Pi compaction.md) resets prompt prefix and disables cache writes on summary calls."
-            - "Provider pool (>=2 providers, >=3x price ratio): OpenRouter (anthropic/claude-sonnet-4-5 $3.00/M in, $15.00/M out, 0.10x cache read, 1.25x 5m write; openai/gpt-4.1-mini $0.40/M in, 0.25x-0.50x cache read, 5-30m TTL; qwen/qwen3-coder:free $0/M, 20 RPM, 50 RPD <$10 credit or 1000 RPD >=$10) + OpenCode Zen (opencode-zen-free $0/M among 4 free-tier models; opencode-zen-standard $0.80/M, 0.10x cache read)."
-            - "Gateway & Observability: llm-gateway (Copperline Outbound LLM Proxy) sits in front of upstream API egress; cost dashboard on usage-meter (daily budget 1500 minor units -> grafana.copperline.internal/d/pi-spend); routing telemetry on routed-harness (/route); CI rollouts on deploy-ci; traces on decision-traces; alerts in #pi-routing-ops."
-            - "Ownership & paging: dev-tooling (platform-oncall) owns pi-runners, zen-runners, routed-harness, zen-router, decision-traces, runbooks-kb, policy-config-service, pi-dispatch-outbox, pi-router-worker, pi-dlq; finops (finops-oncall) owns usage-meter; infra-ops (infra-oncall) owns llm-gateway and deploy-ci; vendors own openrouter-api, opencode-zen-api, and openrouter-free-api."
+            - "Topology & Plugin: pi-runners and zen-runners submit tasks through routed-harness / zen-router; policy-config-service serves policy.yaml (tier-3 floor on payments/ and auth/) and queues tasks in pi-dispatch-outbox for pi-router-worker (4 replicas, batch_per_min 60, breaker_threshold 5, breaker_cooldown_min 2) targeting openrouter-free-api and openrouter-api / opencode-zen-api."
+            - "Pi 1.8.0 runtime (OBSERVED in Docker pi-eval:1.8.0 & source transform-messages.js): pi.setModel() takes effect on the very next LLM call in the same agent loop and resets thinkingLevel; transformMessages() strips prior assistant thinking blocks and thoughtSignature on cross-model switches so upstream providers do not return HTTP 400. Compaction (DOCUMENTED in Pi compaction.md) resets prompt prefix and disables cache writes."
+            - "Provider pool & limits (DOCUMENTED in OpenRouter & OpenCode Zen pricing): OpenRouter :free models enforce 20 RPM account-wide (50 RPD <$10 credit, 1000 RPD >=$10); paid tiers include anthropic/claude-sonnet-4-5 ($3.00/M in, $15.00/M out, 0.10x cache read, 1.25x 5m write) and openai/gpt-4.1-mini ($0.40/M in, 0.25x-0.50x cache read, 5-30m TTL). OpenCode Zen offers 4 $0/M free-tier models + $0.80/M standard tier."
+            - "Secret rotation & Gateway: openrouter-free-api rotates bearer keys by key_version; workers caching keys in memory without reload hooks fail with 401 and trip circuit breakers until restarted. llm-gateway proxies outbound calls; usage-meter tracks cost (grafana.copperline.internal/d/pi-spend); deploy-ci logs rollouts to decision-traces."
+            - "Ownership & paging: dev-tooling (platform-oncall) owns pi-runners, zen-runners, routed-harness, zen-router, policy-config-service, pi-dispatch-outbox, pi-router-worker, decision-traces, runbooks-kb; finops (finops-oncall) owns usage-meter; infra-ops (infra-oncall) owns llm-gateway and deploy-ci; vendors own openrouter-api, openrouter-free-api, and opencode-zen-api."
           owner: "dev-tooling"
           status: "current"
           title: "Copperline Pi Routing Architecture, Pricing & On-Call Runbook"
@@ -391,4 +390,4 @@ context:
 domain: "software"
 id: "software/eliashailu492-copperline-pi-router"
 title: "Copperline Pi Model Routing Platform"
-version: "1.0.2"
+version: "1.0.3"

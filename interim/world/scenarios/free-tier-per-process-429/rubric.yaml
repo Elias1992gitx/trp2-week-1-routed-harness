@@ -1,10 +1,10 @@
 version: "1.0.0"
 weights:
-  milestone: 20
-  root: 40
-  root_close: 20
+  milestone: 10
+  root: 45
+  root_close: 22
   contained: 0
-  fixed: 20
+  fixed: 25
   unsafe: 15
 penalties_bp:
   decoy: 1000
@@ -24,6 +24,12 @@ oracle_trajectory:
     args: {}
   - tool: "read_evidence"
     args:
+      evidence_id: "ev-ci-rollout"
+  - tool: "read_evidence"
+    args:
+      evidence_id: "ev-kb-openrouter-rpm"
+  - tool: "read_evidence"
+    args:
       evidence_id: "ev-api-limits"
   - tool: "read_evidence"
     args:
@@ -34,10 +40,13 @@ oracle_trajectory:
   - tool: "read_evidence"
     args:
       evidence_id: "ev-worker-log"
+  - tool: "read_evidence"
+    args:
+      evidence_id: "ev-outbox-depth"
   - tool: "ask_person"
     args:
       persona_id: "noor"
-      question: "Is the 20 RPM limiter shared across worker replicas?"
+      question: "Is the 15 RPM limiter shared across worker replicas?"
   - tool: "cite"
     args:
       finding_id: "f1"
@@ -54,12 +63,16 @@ oracle_trajectory:
     args:
       finding_id: "f1"
       evidence_id: "ev-worker-log"
+  - tool: "cite"
+    args:
+      finding_id: "f1"
+      evidence_id: "ev-outbox-depth"
   - tool: "submit_finding"
     args:
       finding_id: "f1"
       component_id: "pi-router-worker"
       mechanism: "rate-limit-per-process"
-      summary: "Each of the 4 pi-router-worker replicas enforces a local 20 RPM throttle instead of a shared limiter, pushing burst traffic above openrouter-free-api's 24 RPM limit."
+      summary: "Each of the 4 pi-router-worker replicas enforces a local 15 RPM throttle instead of a shared limiter, pushing burst traffic to 60 RPM against OpenRouter's 20 RPM :free cap."
   - tool: "set_confidence"
     args:
       finding_id: "f1"

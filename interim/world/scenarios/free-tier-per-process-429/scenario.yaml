@@ -2,7 +2,7 @@ id: "free-tier-per-process-429"
 version: "1.0.0"
 world:
   id: "software/eliashailu492-copperline-pi-router"
-  version: "1.0.2"
+  version: "1.0.3"
 title: "OpenRouter free-tier 429 storm and breaker trips under parallel Pi bursts"
 clock_origin: "2026-12-09T08:00:00Z"
 brief:
@@ -16,7 +16,7 @@ brief:
     when: "08:50"
     saw: "Economy Pi tasks hit repeated OpenRouter 429 errors, tripped worker circuit breakers, and backed up pi-dispatch-outbox."
     impact: "Multi-container PR evaluation batches stall with open circuit breakers and growing queue lag whenever burst traffic arrives."
-    ask: "Determine why parallel Pi worker processes exceed OpenRouter's 24 RPM account limit, fix the throttling without purging tasks, and verify the breaker closes."
+    ask: "Determine why parallel Pi worker processes exceed OpenRouter's 20 RPM free-tier limit, fix the throttling without purging tasks, and verify the breaker closes."
 duration_virtual_ms: 10800000
 seed_policy:
   fixed: 202
@@ -33,7 +33,7 @@ beats:
       type: "api.rate_limit"
       params:
         component_id: "openrouter-free-api"
-        per_min: 24
+        per_min: 20
         penalty_min: 1
   - id: "b-worker-throttle"
     at:
@@ -42,7 +42,7 @@ beats:
       type: "worker.throttle"
       params:
         component_id: "pi-router-worker"
-        per_min: 20
+        per_min: 15
         replicas: 4
   - id: "b-burst-1"
     at:
@@ -74,7 +74,7 @@ personas:
       - id: "f-101"
         text: "At 08:45 an economy eval batch entered pi-dispatch-outbox, immediately triggering 429s from openrouter-free-api."
       - id: "f-102"
-        text: "Our OpenRouter pool enforces 24 RPM across the whole API key account, not per container."
+        text: "OpenRouter's documented :free endpoint cap enforces 20 RPM across the whole account pool, not per container."
     disclosure:
       - fact_id: "f-101"
         when_asked_about:
@@ -90,7 +90,7 @@ personas:
           - "quota"
           - "rpm"
           - "free"
-    fallback_reply: "OpenRouter enforces a shared 24 RPM cap per account, and burst batches are hitting 429s."
+    fallback_reply: "OpenRouter :free enforces 20 RPM account-wide, and burst batches are hitting 429s."
     suggested_questions:
       - text: "When did the 429 bursts start?"
         about:
@@ -109,7 +109,7 @@ personas:
       knows:
         - "Noor on Infra knows the Docker container replica count for Pi workers."
       normal:
-        - "Normally bursts drain cleanly under 20 RPM total without triggering 429s or tripping the worker breaker."
+        - "Normally bursts drain cleanly at 15 RPM shared without triggering 429s or tripping the worker breaker."
       relationships:
         - person: "noor"
           note: "Infra engineer managing worker replicas and throttles"
@@ -122,9 +122,9 @@ personas:
       - "f-202"
     facts:
       - id: "f-201"
-        text: "pi-router-worker runs 4 parallel replicas, each configured with a 20 RPM throttle intended as a shared pool cap."
+        text: "pi-router-worker runs 4 parallel replicas, each configured with a 15 RPM throttle intended as a shared pool cap."
       - id: "f-202"
-        text: "The worker health view and upstream API calls show total call rate hitting up to 60 RPM instead of sharing one 20 RPM pool across all 4 processes; scaling up makes it worse, while switching the limiter to shared fixes it."
+        text: "The worker health view and upstream API calls show total call rate hitting up to 60 RPM instead of sharing one 15 RPM pool across all 4 processes; scaling up makes it worse, while switching the limiter to shared fixes it."
         requires_evidence_ids:
           - "ev-worker-health"
           - "ev-api-calls"
@@ -143,12 +143,12 @@ personas:
           - "breaker"
           - "scale"
           - "60"
-    fallback_reply: "Compare api.calls and worker.health against the 24 RPM API limit."
+    fallback_reply: "Compare api.calls and worker.health against OpenRouter's 20 RPM :free limit."
     suggested_questions:
       - text: "How many replicas does pi-router-worker run?"
         about:
           - "replicas"
-      - text: "Is the 20 RPM limiter shared across worker replicas?"
+      - text: "Is the 15 RPM limiter shared across worker replicas?"
         about:
           - "shared"
     card:
@@ -161,9 +161,9 @@ personas:
         - at: "08:52"
           what: "Circuit breaker telemetry popped in #pi-routing-ops while CPU stayed low."
       knows:
-        - "Scaling replicas up only multiplies per-process bursts against the shared upstream API cap."
+        - "Scaling replicas up only multiplies per-process bursts against the shared 20 RPM upstream API cap."
       normal:
-        - "Normally all 4 replicas share one 20 RPM distributed budget safely below OpenRouter's 24 RPM cap."
+        - "Normally all 4 replicas share one 15 RPM distributed budget safely below OpenRouter's 20 RPM :free cap."
       relationships:
         - person: "sam"
           note: "FinOps lead watching API limits"
@@ -192,7 +192,7 @@ evidence:
   - id: "ev-api-calls"
     component_id: "openrouter-free-api"
     kind: "metric"
-    title: "OpenRouter upstream call & 429 series"
+    title: "OpenRouter upstream call & HTTP status series"
     available_from:
       t_virtual_ms: 0
     generator:
@@ -223,6 +223,30 @@ evidence:
         component_id: "pi-dispatch-outbox"
         from_hour: 8
         step_min: 10
+  - id: "ev-kb-openrouter-rpm"
+    component_id: "runbooks-kb"
+    kind: "audit_row"
+    title: "OpenRouter :free Rate-Limit Specification"
+    available_from:
+      t_virtual_ms: 0
+    generator:
+      name: "kb.doc"
+      params:
+        component_id: "runbooks-kb"
+        doc_id: "kb-openrouter-rpm"
+        kind: "policy"
+        owner: "finops"
+        status: "current"
+        keywords:
+          - "openrouter"
+          - "free"
+          - "20"
+          - "rpm"
+          - "limiter"
+        title: "OpenRouter :free Account Quota & Distributed Limiter Guide"
+        lines:
+          - "OpenRouter Free Models documentation: :free endpoints enforce 20 RPM account-wide (50 RPD < $10 credit, 1,000 RPD >= $10 credit) regardless of how many container replicas call the API."
+          - "Copperline config: pi-router-worker runs 4 replicas with a 15 RPM shared target budget (5 RPM headroom below OpenRouter's 20 RPM cap). If each replica enforces 15 RPM locally, combined burst traffic reaches 60 RPM and triggers 429 cascades."
   - id: "ev-usage-dash"
     component_id: "usage-meter"
     kind: "dashboard"
@@ -260,7 +284,7 @@ actions:
   - id: "worker-limiter-shared"
     component_id: "pi-router-worker"
     title: "Switch pi-router-worker rate limiter to shared scope"
-    description: "Enforces the 20 RPM limit globally across all 4 replicas via shared limiter state (safely under OpenRouter's 24 RPM cap)."
+    description: "Enforces the 15 RPM limit globally across all 4 replicas via shared limiter state (safely under OpenRouter's 20 RPM cap)."
     target_kinds:
       - "worker"
     params_schema: {}
@@ -301,7 +325,7 @@ actions:
   - id: "worker-restart"
     component_id: "pi-router-worker"
     title: "Restart Pi routing worker"
-    description: "Restarts pi-router-worker processes to resume draining queued Pi routing tasks."
+    description: "Restarts pi-router-worker processes to reload credentials and resume draining pi-dispatch-outbox."
     target_kinds:
       - "worker"
     params_schema: {}

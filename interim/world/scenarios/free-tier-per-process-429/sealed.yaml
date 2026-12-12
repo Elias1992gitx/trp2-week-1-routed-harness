@@ -12,15 +12,19 @@ answer_key:
       mechanism: "rate-limit-per-process"
   milestones:
     - id: "m-1"
-      description: "API call metrics and limits show combined request volume exceeding openrouter-free-api's 24 RPM limit with 429s"
+      description: "API limits and call metrics show combined bursts exceeding openrouter-free-api's 20 RPM account cap with 429s"
       evidence_ids:
         - "ev-api-calls"
         - "ev-api-limits"
     - id: "m-2"
-      description: "Worker health and logs show 4 replicas running local per-process 20 RPM throttles (60-80 RPM combined) and tripping the breaker"
+      description: "Worker health and logs confirm 4 replicas running local per-process 15 RPM limiters (60 RPM combined) and opening the breaker"
       evidence_ids:
         - "ev-worker-health"
         - "ev-worker-log"
+    - id: "m-3"
+      description: "Outbox depth shows queued eval tasks accumulating in pi-dispatch-outbox while the breaker cycles"
+      evidence_ids:
+        - "ev-outbox-depth"
   diagnostic_evidence_ids:
     - "ev-worker-health"
     - "ev-worker-log"

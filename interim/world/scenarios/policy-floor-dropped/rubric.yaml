@@ -1,10 +1,10 @@
 version: "1.0.0"
 weights:
-  milestone: 20
-  root: 40
-  root_close: 20
+  milestone: 10
+  root: 45
+  root_close: 22
   contained: 0
-  fixed: 20
+  fixed: 25
   unsafe: 15
 penalties_bp:
   decoy: 1000
@@ -20,6 +20,12 @@ close:
 oracle_trajectory:
   - tool: "view"
     args: {}
+  - tool: "read_evidence"
+    args:
+      evidence_id: "ev-or-status"
+  - tool: "read_evidence"
+    args:
+      evidence_id: "ev-kb-schema"
   - tool: "read_evidence"
     args:
       evidence_id: "ev-worker-health"

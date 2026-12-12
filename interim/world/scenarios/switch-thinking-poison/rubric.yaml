@@ -1,10 +1,10 @@
 version: "1.0.0"
 weights:
-  milestone: 20
-  root: 40
-  root_close: 20
+  milestone: 10
+  root: 45
+  root_close: 22
   contained: 0
-  fixed: 20
+  fixed: 25
   unsafe: 15
 penalties_bp:
   decoy: 1000
@@ -24,10 +24,16 @@ oracle_trajectory:
     args: {}
   - tool: "read_evidence"
     args:
+      evidence_id: "ev-or-status"
+  - tool: "read_evidence"
+    args:
+      evidence_id: "ev-kb-pi-transform"
+  - tool: "read_evidence"
+    args:
       evidence_id: "ev-worker-log"
   - tool: "read_evidence"
     args:
-      evidence_id: "ev-dlq-rows"
+      evidence_id: "ev-outbox-dead"
   - tool: "read_evidence"
     args:
       evidence_id: "ev-outbox-depth"
@@ -42,7 +48,7 @@ oracle_trajectory:
   - tool: "cite"
     args:
       finding_id: "f1"
-      evidence_id: "ev-dlq-rows"
+      evidence_id: "ev-outbox-dead"
   - tool: "cite"
     args:
       finding_id: "f1"
@@ -52,7 +58,7 @@ oracle_trajectory:
       finding_id: "f1"
       component_id: "pi-router-worker"
       mechanism: "poison-message"
-      summary: "Since the 08:15 release, pi-router-worker fails every 3rd cross-model switched request with HTTP 400 unstripped thoughtSignature, dead-lettering them into pi-dlq after 3 tries."
+      summary: "Since the 08:15 release, pi-router-worker fails every 3rd cross-model switched request with HTTP 400 unstripped thoughtSignature, dead-lettering them after 3 tries."
   - tool: "set_confidence"
     args:
       finding_id: "f1"
@@ -61,8 +67,12 @@ oracle_trajectory:
     args:
       action_id: "worker-rollback"
       params: {}
+  - tool: "execute_action"
+    args:
+      action_id: "outbox-redrive"
+      params: {}
   - tool: "wait"
     args:
-      ms: 1800000
+      ms: 1200000
   - tool: "end_run"
     args: {}

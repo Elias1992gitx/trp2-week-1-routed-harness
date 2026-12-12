@@ -12,15 +12,17 @@ answer_key:
       mechanism: "renamed-field-read-as-default"
   milestones:
     - id: "m-1"
-      description: "Worker health and logs show pi-router-worker reader pinned at schema v1 and falling back to default tier-1"
+      description: "Worker health shows pi-router-worker schema reader pinned at policy.yaml v1 instead of v2"
       evidence_ids:
         - "ev-worker-health"
-        - "ev-worker-log"
     - id: "m-2"
-      description: "Outbound API field values confirm defaulted tier-1 calls reaching openrouter-free-api after the 08:15 release"
+      description: "Worker logs show DEBUG schema resolution falling back to default tier-1 on renamed min_tier messages"
+      evidence_ids:
+        - "ev-worker-log"
+    - id: "m-3"
+      description: "Outbound API field values confirm defaulted tier-1 calls reaching openrouter-free-api after 08:15"
       evidence_ids:
         - "ev-api-fields"
-        - "ev-worker-log"
   diagnostic_evidence_ids:
     - "ev-worker-health"
     - "ev-worker-log"
