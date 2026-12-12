@@ -10,6 +10,22 @@ A Pi plugin that routes each LLM call, and each delegated sub-task, to a model a
 - **Failures:** [PREDICTIONS.md](PREDICTIONS.md) (committed before the first held-out run) and [FAILURES.md](FAILURES.md)
 - **Read first:** free-tier daily quotas ran out during the held-out runs. A made no successful call, and B made real calls on one task. See RESULTS.md and KNOWN_GAPS.md.
 
+## What I built (my contributions)
+
+| Part | Files | What it does |
+| --- | --- | --- |
+| Router plugin for Pi | `plugin/router/index.ts` | Registers the virtual model `router/auto`. Routes every call, writes a JSONL decision record per call, prints a receipt per task, and provides `/route`, the off switch and the `delegate_subtask` tool |
+| Policy and loader | `policy/policy.json`, `plugin/router/policy.ts`, `POLICY.md` | Versioned rules: allowed models, floors, cost ceiling, latency target, step up and down, no-switch rules, error handling. The loader rejects any missing or unknown key |
+| Decision engines | `plugin/router/engines.ts` | Two engines behind one interface: rules (no LLM) and an LLM engine (Gemini Flash-Lite) |
+| Policy enforcement | `plugin/router/decide.ts` | Applies errors, then floors, then the ceiling, then the engine's answer (clamped), then the cold-cache step-down and the no-switch rules |
+| Switch-cost model | `plugin/router/cost.ts`, `plugin/router/signals.ts` | Prices staying against switching before each call, from prefix size, cache warmth, cache blocks and prices |
+| Harbor adapters | `harbor_agent/routed_pi.py`, `harbor_agent/pinned_pi.py` | Run the plugin, or a pinned model, inside Harbor task containers |
+| Scripts | `scripts/` | Run a configuration; collect runs and traces; compute results and estimate-against-reported tables; check traces |
+| Tests | `tests/`, `evidence/plugin-mock-tests/` | A mock OpenAI server and 7 recorded scenarios, using no quota |
+| Evaluation and write-up | `runs/`, `traces/`, `RESULTS.md`, `FAILURES.md`, `CLAIMS.md`, `KNOWN_GAPS.md`, `MEMO.md`, `DESIGN.md`, `PREDICTIONS.md` | Real A, B and Best runs on the five held-out tasks, and the analysis of them |
+
+Not mine: Pi and Harbor, which are installed, not copied (see Credits). Written with an AI coding agent; I directed and reviewed the work.
+
 ## Pinned platform
 
 | Component     | Version                                                                                                                                                     |
@@ -60,7 +76,9 @@ These run Pi 1.8.0 with the router against `tests/mock_openai.py`. The saved res
 - `err429`: a 429 switches provider;
 - `floor`: the payments floor holds against the engine;
 - `subtask`: a fresh-context child runs;
-- `off`: routing off.
+- `off`: routing off;
+- `coldcache`: an early step-down when the cache is cold (policy 1.2.0);
+- `route-command`: `/route`, `/route receipt` and `/route off` output.
 
 Check traces with `python3 -I scripts/check_traces.py <dir>`.
 
